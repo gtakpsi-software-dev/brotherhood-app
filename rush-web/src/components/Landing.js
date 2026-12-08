@@ -9,9 +9,9 @@ import NightsList from "./NightsList";
 import Button from "./ui/Button";
 
 const STEPS = [
-  ["Register", "Sign in with your email, fill in a short form, add a photo and mark when you can interview."],
+  ["Register", "Sign in with your email, fill in a short form and add a photo."],
   ["Come to the nights", "Meet the brothers and other rushees. Show the QR code from this site at the door."],
-  ["Interview", "Your PIS is a short conversation so we can get to know you outside of a rush setting."],
+  ["Check your rush page", "Your schedule and anything else for you shows up there as rush goes on."],
 ];
 
 function Hero({ season, now, loading, error, retry, signedIn }) {
@@ -60,7 +60,7 @@ function Hero({ season, now, loading, error, retry, signedIn }) {
   else if (phase === "none") status = "Rush registration isn't open yet. Check back soon.";
   else if (phase === "upcoming") status = `Registration opens ${fullDateTime(season.registrationOpensAt, tz)}.`;
   else if (phase === "open" && season.registrationClosesAt) status = `Registration is open until ${fullDateTime(season.registrationClosesAt, tz)}.`;
-  else if (phase === "ended") status = "Registration has closed. Already registered? Sign in to see your check-in code and interview time.";
+  else if (phase === "ended") status = "Registration has closed. Already registered? Sign in to see your check-in code and schedule.";
   else if (phase === "closed") status = "Rush is closed for this season. You can still sign in to view your registration.";
 
   return (
@@ -119,7 +119,7 @@ export default function Landing() {
         <section className="bg-mist">
           <div className="mx-auto max-w-3xl px-safe py-12 sm:py-16">
             <h2 className="mb-6 font-display text-xl uppercase tracking-[0.12em] text-navy sm:text-2xl">Schedule</h2>
-            <NightsList nights={season.nights} timezone={season.timezone} />
+            <NightsList nights={season.nights} timezone={season.timezone} now={now} />
           </div>
         </section>
       )}

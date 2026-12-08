@@ -12,7 +12,7 @@ export default function Header() {
   useEffect(() => setSignedIn(Boolean(getToken())), [pathname]);
 
   const action = signedIn
-    ? pathname !== "/me" && { href: "/me", label: "My rush" }
+    ? !["/me", "/me/profile"].includes(pathname) && { href: "/me", label: "My rush" }
     : pathname !== "/login" && { href: "/login", label: "Sign in" };
 
   return (

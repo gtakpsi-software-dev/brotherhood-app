@@ -4,7 +4,6 @@ import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import InfoForm from "@/components/InfoForm";
 import PhotoCapture from "@/components/PhotoCapture";
-import AvailabilityPicker, { PisIntro } from "@/components/AvailabilityPicker";
 import Steps from "@/components/Steps";
 import Button from "@/components/ui/Button";
 import ErrorState from "@/components/ui/ErrorState";
@@ -15,18 +14,13 @@ import { seasonPhase } from "@/lib/season";
 import usePhotoUrl from "@/lib/usePhotoUrl";
 import useRushee from "@/lib/useRushee";
 
-const TITLES = ["Your info", "Your photo", "When can you interview?"];
+const TITLES = ["Your info", "Your photo"];
 const DESCRIPTIONS = [
   "Tell us a little about yourself. Brothers see this during rush.",
   "A clear photo of your face helps brothers remember who they met.",
-  "Mark every time you could make for your PIS.",
 ];
 
-function furthestStep(registration) {
-  if (!registration) return 0;
-  if (!registration.hasPhoto) return 1;
-  return 2;
-}
+const furthestStep = (registration) => (registration ? 1 : 0);
 
 function Register() {
   const router = useRouter();
@@ -37,7 +31,7 @@ function Register() {
   const furthest = furthestStep(registration);
   const requested = Number(params.get("step")) - 1;
   const step = Number.isInteger(requested) && requested >= 0 ? Math.min(requested, furthest) : furthest;
-  const complete = Boolean(registration?.hasPhoto && (registration?.pis?.availability?.length > 0 || registration?.pisAssigned));
+  const complete = Boolean(registration?.hasPhoto);
 
   useEffect(() => {
     if (!loading && !error && complete && !params.get("step")) router.replace("/me");
@@ -91,44 +85,16 @@ function Register() {
             saveLabel="Use this photo"
             onSaved={(next) => {
               setRegistration(next);
-              goTo(2);
+              router.replace("/me?welcome=1");
             }}
           />
           {registration?.hasPhoto && (
-            <Button variant="outline" onClick={() => goTo(2)} className="mt-3 w-full">
+            <Button variant="outline" href="/me" className="mt-3 w-full">
               Keep current photo
             </Button>
           )}
           {back}
         </>
-      )}
-
-      {step === 2 && (
-        <div className="space-y-8">
-          <PisIntro season={season} />
-          {registration?.pisEditable ? (
-            <AvailabilityPicker
-              season={season}
-              registration={registration}
-              submitLabel="Save and finish"
-              requireOne
-              onSaved={(next) => {
-                setRegistration(next);
-                router.replace("/me?welcome=1");
-              }}
-            />
-          ) : (
-            <Notice>
-              {registration?.pisAssigned ? "Your interview time is set. You can see it on your rush page." : "Interview availability is closed."}
-            </Notice>
-          )}
-          <div>
-            {back}
-            <Button href="/me" variant="ghost" className="mt-1 w-full text-xs">
-              {registration?.pisEditable ? "Pick times later" : "Go to my rush page"}
-            </Button>
-          </div>
-        </div>
       )}
     </Page>
   );

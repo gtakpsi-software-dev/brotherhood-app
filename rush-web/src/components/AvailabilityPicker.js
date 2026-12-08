@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import { dayKey, dayLabel, fullDateTime, timeRange, zoneLabel } from "@/lib/time";
-import Button from "./ui/Button";
+import Button, { TextButton } from "./ui/Button";
 import ErrorState from "./ui/ErrorState";
 import Notice from "./ui/Notice";
 import Spinner from "./ui/Spinner";
@@ -18,7 +18,14 @@ function groupByDay(slots, tz) {
   return [...days.values()];
 }
 
-const countLabel = (count) => (count === 1 ? "1 time selected" : `${count} times selected`);
+function PickedCount({ count }) {
+  if (!count) return "No times picked yet";
+  return (
+    <>
+      <span className="font-semibold text-ink">{count === 1 ? "1 time" : `${count} times`}</span> picked
+    </>
+  );
+}
 
 export function PisIntro({ season }) {
   const pis = season?.pis || {};
@@ -86,7 +93,7 @@ function SlotGroup({ day, tz, selected, now, onToggle }) {
   );
 }
 
-export default function AvailabilityPicker({ season, registration, onSaved, submitLabel = "Save availability", requireOne = false, onCancel }) {
+export default function AvailabilityPicker({ season, registration, onSaved, submitLabel = "Save availability", requireOne = false, actions = [] }) {
   const tz = season?.timezone;
   const flexMinutes = season?.pis?.flexWindowMinutes || 30;
   const saved = registration?.pis;
@@ -177,9 +184,11 @@ export default function AvailabilityPicker({ season, registration, onSaved, subm
             ))}
           </div>
         ) : (
-          <Button variant="ghost" onClick={() => setShowFallback(true)} className="w-full underline underline-offset-4">
-            I can&apos;t make any of these times
-          </Button>
+          <div className="flex justify-center">
+            <TextButton onClick={() => setShowFallback(true)} className="underline">
+              I can&apos;t make any of these times
+            </TextButton>
+          </div>
         ))}
 
       <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-paper p-4">
@@ -189,22 +198,35 @@ export default function AvailabilityPicker({ season, registration, onSaved, subm
         </span>
       </label>
 
-      <Notice tone="error">{error}</Notice>
+      <Notice tone="error" className="hidden sm:block">
+        {error}
+      </Notice>
 
-      <div className="space-y-3">
-        <p aria-live="polite" className="text-center font-display text-sm uppercase tracking-[0.14em] text-navy sm:text-right">
-          {selected.size ? countLabel(selected.size) : "No times selected yet"}
-        </p>
-        <div className="flex flex-col gap-3 sm:flex-row-reverse">
-          <Button type="submit" disabled={saving} size="lg" className="w-full sm:w-auto">
-            {saving ? "Saving..." : submitLabel}
-          </Button>
-          {onCancel && (
-            <Button variant="ghost" onClick={onCancel} className="w-full sm:w-auto">
-              Cancel
-            </Button>
+      <div className="contents sm:flex sm:items-center sm:gap-2 sm:border-t sm:border-line sm:pt-6">
+        <div className="sticky bottom-0 z-30 -mx-5 border-t border-line bg-paper/95 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-10px_30px_-20px_rgba(0,31,58,0.45)] backdrop-blur sm:contents">
+          {error && (
+            <p role="alert" className="mb-2 text-sm text-danger sm:hidden">
+              {error}
+            </p>
           )}
+          <div className="flex items-center gap-3 sm:contents">
+            <p aria-live="polite" className="min-w-0 flex-1 text-[15px] text-ink-soft sm:mr-auto sm:flex-none">
+              <PickedCount count={selected.size} />
+            </p>
+            <Button type="submit" disabled={saving} className="shrink-0 sm:order-last sm:ml-2">
+              {saving ? "Saving..." : submitLabel}
+            </Button>
+          </div>
         </div>
+        {actions.length > 0 && (
+          <div className="flex justify-center gap-2 pt-3 sm:pt-0">
+            {actions.map(({ label, href, onClick }) => (
+              <TextButton key={label} href={href} onClick={onClick}>
+                {label}
+              </TextButton>
+            ))}
+          </div>
+        )}
       </div>
     </form>
   );

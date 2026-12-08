@@ -23,7 +23,7 @@ export default function EditInfoPage() {
     return (
       <Page title="Edit your info">
         <Notice>Registration has closed, so your info can&apos;t be changed here anymore. Email the chapter if something is wrong.</Notice>
-        <Button href="/me" variant="outline" className="mt-6 w-full sm:w-auto">
+        <Button href="/me/profile" variant="outline" className="mt-6 w-full sm:w-auto">
           Back
         </Button>
       </Page>
@@ -37,8 +37,8 @@ export default function EditInfoPage() {
         email={email}
         registration={registration}
         submitLabel="Save changes"
-        onSaved={() => router.push("/me")}
-        onCancel={() => router.push("/me")}
+        onSaved={() => router.push("/me/profile")}
+        onCancel={() => router.push("/me/profile")}
       />
     </Page>
   );

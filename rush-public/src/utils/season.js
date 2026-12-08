@@ -31,9 +31,11 @@ const availabilityOpen = (season, now = new Date()) => {
   return !closes || new Date(closes) > now;
 };
 
+const invitedToPis = (registration) => Boolean(registration?.invites?.pis);
+
 const pisEditable = (season, registration, now = new Date()) => {
-  if (!season?.seasonId || season.status !== 'open' || !registration || registration.pisAssigned) return false;
+  if (!season?.seasonId || season.status !== 'open' || !invitedToPis(registration) || registration.pisAssigned) return false;
   return Boolean(registration.pisReopenedAt) || availabilityOpen(season, now);
 };
 
-module.exports = { loadSeason, requireOpenSeason, requireRegistrationWindow, withinRegistration, cutoffMs, pisEditable };
+module.exports = { loadSeason, requireOpenSeason, requireRegistrationWindow, withinRegistration, cutoffMs, invitedToPis, pisEditable };

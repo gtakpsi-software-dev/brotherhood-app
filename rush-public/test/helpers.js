@@ -143,6 +143,10 @@ const createSlot = async ({ startsInHours = 48, capacity = 3, booked = 0, closed
   return slot.toObject();
 };
 
+const invite = (email, invites) => models.Registration.collection.updateOne({ email }, { $set: { invites } });
+
+const invitePis = (email) => invite(email, { pis: { publishedAt: new Date() } });
+
 const photoFiles = () => mongoose.connection.db.collection('rushphotos.files').find().toArray();
 const photoChunks = () => mongoose.connection.db.collection('rushphotos.chunks').countDocuments();
 
@@ -165,6 +169,8 @@ module.exports = {
   seedSeason,
   setSeason,
   createSlot,
+  invite,
+  invitePis,
   photoFiles,
   photoChunks,
   models,

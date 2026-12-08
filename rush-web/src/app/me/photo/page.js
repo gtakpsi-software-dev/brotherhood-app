@@ -20,7 +20,7 @@ export default function PhotoPage() {
 
   return (
     <Page title="Your photo" description="A clear photo of your face helps brothers remember who they met.">
-      <PhotoCapture currentUrl={photoUrl} saveLabel="Save photo" onSaved={() => router.push("/me")} onCancel={() => router.push("/me")} />
+      <PhotoCapture currentUrl={photoUrl} saveLabel="Save photo" onSaved={() => router.push("/me/profile")} onCancel={() => router.push("/me/profile")} />
     </Page>
   );
 }

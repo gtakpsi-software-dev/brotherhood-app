@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const { Registration, PisSlot } = require('../models');
-const { loadSeason, requireOpenSeason, cutoffMs, pisEditable } = require('../utils/season');
+const { loadSeason, requireOpenSeason, cutoffMs, invitedToPis, pisEditable } = require('../utils/season');
 const { availabilitySchema, parse } = require('../utils/validation');
 const { registrationView, slotView } = require('../utils/view');
 const { fail } = require('../utils/http');
@@ -10,10 +10,12 @@ const ASSIGNED = 'Your interview time is already set. Email the chapter if you n
 const CLOSED = 'Interview availability is closed. Email the chapter if you need to change it.';
 const UNAVAILABLE = "One of those times isn't available anymore. Refresh and pick again.";
 const CHANGED = 'Your interview status just changed. Refresh and try again.';
+const NOT_AVAILABLE = "Interview times aren't available.";
 
 const getSlots = async (req, res) => {
   const season = await loadSeason();
-  if (!season?.seasonId) return res.json({ slots: [] });
+  const registration = season?.seasonId ? await Registration.findOne({ seasonId: season.seasonId, email: req.rushee.email }).select('invites').lean() : null;
+  if (!invitedToPis(registration)) fail(403, NOT_AVAILABLE);
   const now = new Date();
   const minStart = new Date(now.getTime() + cutoffMs(season));
   const slots = await PisSlot.find({ seasonId: season.seasonId, closed: { $ne: true }, startsAt: { $gt: now } })
@@ -36,12 +38,13 @@ const putAvailability = async (req, res) => {
   const season = await requireOpenSeason();
   const registration = await Registration.findOne({ seasonId: season.seasonId, email: req.rushee.email }).lean();
   if (!registration) fail(404, NOT_REGISTERED);
+  if (!invitedToPis(registration)) fail(403, NOT_AVAILABLE);
   if (!pisEditable(season, registration)) fail(403, registration.pisAssigned ? ASSIGNED : CLOSED);
 
   const availability = await requireSlots(season, slotIds);
   const pis = availability.length ? { availability, flexWindow, updatedAt: new Date() } : null;
   const updated = await Registration.findOneAndUpdate(
-    { _id: registration._id, pisAssigned: null, pisReopenedAt: registration.pisReopenedAt ?? null },
+    { _id: registration._id, 'invites.pis': { $exists: true }, pisAssigned: null, pisReopenedAt: registration.pisReopenedAt ?? null },
     { $set: { pis } },
     { new: true, lean: true }
   );

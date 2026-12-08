@@ -8,7 +8,7 @@ const SECTIONS = [
     title: "What we collect",
     body: [
       "Your name, email, phone number, where you live, major, class year, pronouns if you share them, and how you heard about rush.",
-      "The photo you take or upload, the interview (PIS) times you can make and the one you're given, and which rush nights you check in to.",
+      "The photo you take or upload and which rush nights you check in to. If you interview with us (PIS), the times you can make and the one you're given.",
       "We do not ask for your GTID, a password or anything from your other accounts.",
     ],
   },
@@ -49,7 +49,7 @@ export default function PrivacyPage() {
             <Link href="/me" className="text-navy underline underline-offset-4">
               Sign in to your registration
             </Link>{" "}
-            and choose &ldquo;Withdraw and delete my information&rdquo; at the bottom. Your registration, photo and interview availability are erased right away.
+            and choose &ldquo;Withdraw from rush&rdquo; on your profile. Your registration, photo and any interview times are erased right away.
           </p>
         </section>
       </div>

@@ -17,6 +17,17 @@ const assignedSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const invitesSchema = new mongoose.Schema(
+  {
+    pis: { type: new mongoose.Schema({ publishedAt: Date }, { _id: false }), default: undefined },
+    closedNight: {
+      type: new mongoose.Schema({ publishedAt: Date, name: String, startsAt: Date, endsAt: Date, location: String, details: String }, { _id: false }),
+      default: undefined,
+    },
+  },
+  { _id: false }
+);
+
 const registrationSchema = new mongoose.Schema(
   {
     seasonId: { type: String, required: true },
@@ -33,6 +44,7 @@ const registrationSchema = new mongoose.Schema(
     pis: { type: pisSchema, default: null },
     pisAssigned: { type: assignedSchema, default: null },
     pisReopenedAt: { type: Date, default: null },
+    invites: { type: invitesSchema, default: undefined },
     checkinToken: { type: String, required: true },
   },
   { timestamps: true, versionKey: false }
