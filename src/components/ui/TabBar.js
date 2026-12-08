@@ -88,7 +88,7 @@ function MeSheet({ user, groups, onClose, onSignOut }) {
 export default function TabBar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, isSignedIn, isLoading, isBrother, isAdmin, canEditAlumni, canPledgeEd, signOut } = useAuth();
+  const { user, isSignedIn, isLoading, isBrother, isAdmin, isOwner, canEditAlumni, canPledgeEd, hasFeature, signOut } = useAuth();
   const [meOpen, setMeOpen] = useState(false);
 
   useEffect(() => setMeOpen(false), [pathname]);
@@ -96,7 +96,7 @@ export default function TabBar() {
   if (isLoading || !isSignedIn || !user || isFocusedRoute(pathname)) return null;
 
   const isPledge = user.role === "pledge";
-  const groups = accountGroups({ isAdmin, isBrother, isPledge, canEditAlumni, canPledgeEd });
+  const groups = accountGroups({ isAdmin, isOwner, isBrother, isPledge, canEditAlumni, canPledgeEd, canPledgeProgram: Boolean(user.canPledgeProgram), rush: hasFeature("rush"), points: hasFeature("points"), events: hasFeature("events"), pledgeProgram: hasFeature("pledgeProgram") });
   const meActive = meOpen || groups.flat().some((link) => isCurrentPath(pathname, link.href));
   const name = `${user.firstName} ${user.lastName}`;
 

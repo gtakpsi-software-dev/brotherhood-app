@@ -15,6 +15,10 @@ const bigRoutes = require('./bigRoutes');
 const lineageRoutes = require('./lineageRoutes');
 const jobRoutes = require('./jobRoutes');
 const memberRoutes = require('./memberRoutes');
+const rushRoutes = require('../rush/routes');
+const permissionRoutes = require('../permissions/routes');
+const { pointsRouter, eventsRouter } = require('../points/routes');
+const pledgeRoutes = require('../pledge/routes');
 
 const router = express.Router();
 
@@ -34,5 +38,10 @@ router.use('/bigs', bigRoutes);
 router.use('/lineage', lineageRoutes);
 router.use('/jobs', jobRoutes);
 router.use('/members', memberRoutes);
+router.use('/rush', rushRoutes);
+router.use('/permissions', permissionRoutes);
+router.use('/points', pointsRouter);
+router.use('/events', eventsRouter);
+router.use('/pledge-program', pledgeRoutes);
 
 module.exports = router; 

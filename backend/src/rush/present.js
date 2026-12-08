@@ -1,0 +1,183 @@
+const { commentWindow, rubricOf, visibilityOf } = require('./windows');
+const { blindOf, sectionsOf } = require('./blind');
+const { sortingOf } = require('./board');
+const { votingOf } = require('./voting');
+const { pisSettingsOf, isOpenNight } = require('./pisQuestions');
+
+const presentNight = (night) => ({
+  id: night.id,
+  name: night.name,
+  startsAt: night.startsAt || null,
+  endsAt: night.endsAt || null,
+  location: night.location || '',
+  details: night.details || '',
+});
+
+const presentForm = (form = {}) => ({
+  majors: form.majors || [],
+  classYears: form.classYears || [],
+  pronouns: form.pronouns || [],
+  exposure: form.exposure || [],
+});
+
+const presentPis = (pis = {}) => ({
+  intro: pis.intro || '',
+  locationText: pis.locationText || '',
+  rescheduleCutoffHours: pis.rescheduleCutoffHours ?? 12,
+  flexWindowMinutes: pis.flexWindowMinutes ?? 30,
+  availabilityClosesAt: pis.availabilityClosesAt || null,
+});
+
+const presentRubric = (rubric) => ({
+  min: rubric.min,
+  max: rubric.max,
+  allowNotSeen: Boolean(rubric.allowNotSeen),
+  categories: rubric.categories.map((c) => ({ key: c.key, label: c.label, help: c.help || '' })),
+});
+
+const presentSorting = (season) => {
+  const sorting = sortingOf(season);
+  return {
+    columns: sorting.columns.map((c) => ({ key: c.key, label: c.label })),
+    tags: (sorting.tags || []).map((t) => ({ key: t.key, label: t.label, color: t.color || 'gray' })),
+    brothersCanView: Boolean(sorting.brothersCanView),
+  };
+};
+
+const presentSeason = (season) => ({
+  id: season._id,
+  name: season.name,
+  term: season.term,
+  year: season.year,
+  status: season.status,
+  timezone: season.timezone,
+  registrationOpensAt: season.registrationOpensAt || null,
+  registrationClosesAt: season.registrationClosesAt || null,
+  nights: (season.nights || []).map((n) => ({
+    ...presentNight(n),
+    commentOpensAt: n.commentOpensAt || null,
+    commentClosesAt: n.commentClosesAt || null,
+    releasedToBidcomAt: n.releasedToBidcomAt || null,
+    isOpenNight: isOpenNight(n),
+  })),
+  form: presentForm(season.form),
+  pis: { ...presentPis(season.pis), ...pisSettingsOf(season) },
+  contactEmail: season.contactEmail || '',
+  rubric: presentRubric(rubricOf(season)),
+  commentVisibility: visibilityOf(season),
+  bidCommittee: (season.bidCommittee || []).map(String),
+  blindFields: blindOf(season),
+  bidcomSections: sectionsOf(season).map((s) => ({ key: s.key, label: s.label })),
+  sorting: presentSorting(season),
+  voting: votingOf(season),
+  publishedVersion: season.publishedVersion || 0,
+  publishedAt: season.publishedAt || null,
+  hasUnpublishedChanges:
+    season.status === 'live' && Boolean(season.editedAt && season.publishedAt && season.editedAt > season.publishedAt),
+  createdAt: season.createdAt,
+  updatedAt: season.updatedAt,
+});
+
+const presentSeasonSummary = (season) => ({
+  id: season._id,
+  name: season.name,
+  term: season.term,
+  year: season.year,
+  status: season.status,
+  publishedAt: season.publishedAt || null,
+  updatedAt: season.updatedAt,
+});
+
+const publicSeason = (season, publishedAt) => ({
+  seasonId: String(season._id),
+  name: season.name,
+  status: 'open',
+  timezone: season.timezone,
+  registrationOpensAt: season.registrationOpensAt,
+  registrationClosesAt: season.registrationClosesAt,
+  nights: (season.nights || []).map(presentNight),
+  form: presentForm(season.form),
+  pis: presentPis(season.pis),
+  contactEmail: season.contactEmail || '',
+  publishedAt,
+});
+
+const presentSlot = (slot) => ({
+  id: slot._id,
+  startsAt: slot.startsAt,
+  endsAt: slot.endsAt,
+  capacity: slot.capacity,
+  booked: slot.booked || 0,
+  closed: Boolean(slot.closed),
+  fallback: Boolean(slot.fallback),
+});
+
+const presentRegistration = (reg) => ({
+  id: reg._id,
+  firstName: reg.firstName || '',
+  lastName: reg.lastName || '',
+  email: reg.email || '',
+  pronouns: reg.pronouns || '',
+  phone: reg.phone || '',
+  housing: reg.housing || '',
+  major: reg.major || '',
+  classYear: reg.classYear || '',
+  exposure: reg.exposure || '',
+  pisStartsAt: reg.pisAssigned?.startsAt || null,
+  pisAvailability: (reg.pis?.availability || []).length,
+  flexWindow: Boolean(reg.pis?.flexWindow),
+  hasPhoto: Boolean(reg.photo?.fileId),
+  createdAt: reg.createdAt || null,
+});
+
+const presentLiveNight = (night) => {
+  const window = commentWindow(night);
+  return { ...presentNight(night), commentOpensAt: window.opensAt, commentClosesAt: window.closesAt };
+};
+
+const presentLiveSeason = (season) => ({
+  id: season._id,
+  name: season.name,
+  timezone: season.timezone,
+  nights: (season.nights || []).map(presentLiveNight),
+  rubric: presentRubric(rubricOf(season)),
+  commentVisibility: visibilityOf(season),
+});
+
+const BROTHER_FIELDS = 'firstName lastName pronouns major classYear photo.fileId';
+const DETAIL_FIELDS = `${BROTHER_FIELDS} pisAssigned.startsAt`;
+const PII_FIELDS = 'email phone housing';
+
+const presentRushee = (reg, rushee, { pii = false } = {}) => ({
+  id: rushee._id,
+  rushNumber: rushee.rushNumber ?? null,
+  firstName: reg.firstName || '',
+  lastName: reg.lastName || '',
+  pronouns: reg.pronouns || '',
+  major: reg.major || '',
+  classYear: reg.classYear || '',
+  hasPhoto: Boolean(reg.photo?.fileId),
+  ...(pii && { email: reg.email || '', phone: reg.phone || '', housing: reg.housing || '' }),
+});
+
+const presentAttendance = (row, names) => ({
+  nightId: row.nightId,
+  at: row.at,
+  method: row.method,
+  checkedInBy: { id: row.checkedInBy, name: names.get(String(row.checkedInBy)) || 'A brother' },
+});
+
+module.exports = {
+  presentSeason,
+  presentSorting,
+  presentSeasonSummary,
+  publicSeason,
+  presentSlot,
+  presentRegistration,
+  presentLiveSeason,
+  presentRushee,
+  presentAttendance,
+  BROTHER_FIELDS,
+  DETAIL_FIELDS,
+  PII_FIELDS,
+};

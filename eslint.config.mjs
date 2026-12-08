@@ -9,6 +9,9 @@ const compat = new FlatCompat({
   baseDirectory: __dirname,
 });
 
-const eslintConfig = [...compat.extends("next/core-web-vitals")];
+const eslintConfig = [
+  { ignores: ["rush-web/**", "rush-public/**"] },
+  ...compat.extends("next/core-web-vitals"),
+];
 
 export default eslintConfig;

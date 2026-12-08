@@ -87,7 +87,7 @@ export default function Header() {
   const router = useRouter();
   const { user, isLoading: loading, isSignedIn: signedIn, isBrother, isAdmin, isOwner, canEditAlumni, canPledgeEd, hasFeature, signOut } = useAuth();
 
-  const groups = accountGroups({ familyTree: hasFeature("familyTree"), isAdmin, isOwner, isBrother, isPledge: user?.role === "pledge", canEditAlumni, canPledgeEd });
+  const groups = accountGroups({ familyTree: hasFeature("familyTree"), rush: hasFeature("rush"), points: hasFeature("points"), events: hasFeature("events"), pledgeProgram: hasFeature("pledgeProgram"), isAdmin, isOwner, isBrother, isPledge: user?.role === "pledge", canEditAlumni, canPledgeEd, canPledgeProgram: Boolean(user?.canPledgeProgram) });
   const isPublicForm = pathname.startsWith("/alumni-update");
   const inOneOnOneForm = /^\/one-on-ones\/[^/]+$/.test(pathname);
 

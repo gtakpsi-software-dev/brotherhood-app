@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@source not "../../rush-web";
+@source not "../../rush-public";
 
 @theme inline {
   --font-sans: var(--font-spartan), ui-sans-serif, system-ui, sans-serif;

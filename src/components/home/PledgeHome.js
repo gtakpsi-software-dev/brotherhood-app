@@ -2,6 +2,7 @@ import Link from "next/link";
 import { SECTIONS } from "@/lib/feedbackRubric";
 import Button from "@/components/ui/Button";
 import ScoreGauge from "@/components/feedback/score/ScoreGauge";
+import PledgeProgramCard from "@/components/pledge/PledgeProgramCard";
 import { statusOf, typeRows } from "@/components/feedback/progressBits";
 import DashCard from "./DashCard";
 import { dueText } from "./dueText";
@@ -25,7 +26,7 @@ function TypeBar({ row }) {
   );
 }
 
-export default function PledgeHome({ data }) {
+function OneOnOneCards({ data }) {
   if (!data?.term) {
     return (
       <DashCard title="Your 1:1s">
@@ -73,6 +74,15 @@ export default function PledgeHome({ data }) {
         )}
         {!last && <Button href="/brothers" variant="outline" size="sm" className="mt-5">Find brothers to meet</Button>}
       </DashCard>
+    </>
+  );
+}
+
+export default function PledgeHome({ data }) {
+  return (
+    <>
+      <OneOnOneCards data={data} />
+      <PledgeProgramCard />
     </>
   );
 }

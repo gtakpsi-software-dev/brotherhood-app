@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
-import { dashboardAPI } from "@/lib/api";
+import { dashboardAPI, rushAPI } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import { errorMessage } from "@/lib/feedbackFormat";
 import Notice from "@/components/ui/Notice";
@@ -13,6 +13,7 @@ import AlumniToolsHome from "./AlumniToolsHome";
 import BrotherHome from "./BrotherHome";
 import PledgeEdHome from "./PledgeEdHome";
 import PledgeHome from "./PledgeHome";
+import RushHome from "./RushHome";
 
 function Greeting({ name }) {
   const router = useRouter();
@@ -47,9 +48,25 @@ function Greeting({ name }) {
 }
 
 export default function Dashboard() {
-  const { user } = useAuth();
+  const { user, isBrother } = useAuth();
   const [data, setData] = useState(null);
+  const [rush, setRush] = useState(undefined);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!isBrother) {
+      setRush(null);
+      return undefined;
+    }
+    let cancelled = false;
+    rushAPI
+      .live()
+      .then(({ data: res }) => !cancelled && setRush(res.data?.season ? res.data : null))
+      .catch(() => !cancelled && setRush(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [isBrother]);
 
   useEffect(() => {
     dashboardAPI
@@ -61,7 +78,9 @@ export default function Dashboard() {
       });
   }, []);
 
-  const cards = data && [
+  const ready = data && rush !== undefined;
+  const cards = ready && [
+    rush && <RushHome key="rush" live={rush} />,
     data.pledge && <PledgeHome key="pledge" data={data.pledge} />,
     data.brother && <BrotherHome key="brother" data={data.brother} />,
     data.pledgeEd && <PledgeEdHome key="pledgeEd" data={data.pledgeEd} />,
@@ -74,7 +93,7 @@ export default function Dashboard() {
       <Greeting name={user?.firstName} />
       <div className="mx-auto w-full max-w-7xl flex-1 px-5 py-8 sm:px-8">
         <Notice tone="error">{error}</Notice>
-        {data ? <div className="grid items-start gap-5 lg:grid-cols-2">{cards}</div> : <Spinner />}
+        {ready ? <div className="grid items-start gap-5 lg:grid-cols-2">{cards}</div> : <Spinner />}
       </div>
     </>
   );
