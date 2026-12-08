@@ -13,7 +13,11 @@
     "feedback:summarize": "node src/scripts/summarizeFeedback.js",
     "names:split": "node src/scripts/splitAltNames.js",
     "users": "node src/scripts/users.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "test:rush": "node --test --test-concurrency=1 test/rush/*.test.js",
+    "test:permissions": "node --test --test-concurrency=1 test/permissions/*.test.js",
+    "test:points": "node --test --test-concurrency=1 test/points/*.test.js",
+    "test:pledge": "node --test --test-concurrency=1 test/pledge/*.test.js"
   },
   "keywords": [],
   "author": "",
@@ -41,7 +45,9 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "nodemon": "^3.0.3"
+    "mongodb-memory-server": "^11.4.0",
+    "nodemon": "^3.0.3",
+    "supertest": "^7.3.2"
   },
   "overrides": {
     "qs": "^6.16.1"

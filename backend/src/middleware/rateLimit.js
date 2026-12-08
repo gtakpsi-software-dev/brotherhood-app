@@ -30,6 +30,8 @@ const perUser = (limit, message) =>
 const editLimiter = perUser(60, 'Too many changes at once. Wait a moment and try again.');
 const exportLimiter = perUser(5, 'Too many exports. Wait a minute and try again.');
 const lookupLimiter = perUser(120, 'Too many lookups. Wait a moment and try again.');
+const rushPhotoLimiter = perUser(900, 'Too many photos at once. Wait a moment and try again.');
+const rushLiveLimiter = perUser(600, 'Too many updates at once. Wait a moment and try again.');
 
 const profileUploadLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
@@ -111,6 +113,8 @@ module.exports = {
   memberUploadLimiter,
   photoUploadLimiter,
   photoViewLimiter,
+  rushPhotoLimiter,
+  rushLiveLimiter,
   jobLimiter,
   correctionLimiter,
 };

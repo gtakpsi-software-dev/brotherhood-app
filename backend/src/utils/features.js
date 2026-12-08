@@ -31,6 +31,30 @@ const FEATURES = [
     description: 'Search by meaning on Brothers and Alumni. Off falls back to keyword search.',
     audience: 'everyone',
   },
+  {
+    key: 'rush',
+    label: 'Rush',
+    description: 'Rush: season setup and, later, comments, PIS, bid committee and voting.',
+    audience: 'admins',
+  },
+  {
+    key: 'points',
+    label: 'Points',
+    description: "The chapter points table, adjustments and each member's own points page.",
+    audience: 'admins',
+  },
+  {
+    key: 'events',
+    label: 'Events',
+    description: 'Chapter events with QR check-in and attendance.',
+    audience: 'admins',
+  },
+  {
+    key: 'pledgeProgram',
+    label: 'Pledge program',
+    description: 'Paddle tasks and hand-ins, scribed feedback sessions and mock interviews.',
+    audience: 'admins',
+  },
 ];
 
 const BY_KEY = new Map(FEATURES.map((f) => [f.key, f]));

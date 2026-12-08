@@ -24,6 +24,10 @@ const LOCKED = {
     title: 'Pledge eds only',
     description: 'Ask an admin to make you a pledge ed on the People page.',
   },
+  pledgeLead: {
+    title: 'Pledge eds only',
+    description: 'Ask an admin to make you a pledge ed on the People page.',
+  },
   pledgeOnly: {
     title: 'Pledges only',
     description: 'This page shows a pledge their own 1:1 progress.',
@@ -37,6 +41,7 @@ const LOCKED = {
 const SPECIAL = {
   alumniEditor: (user) => Boolean(user.canEditAlumni),
   pledgeEd: (user) => Boolean(user.canPledgeEd ?? (user.role === 'admin' || user.pledgeEd)),
+  pledgeLead: (user) => Boolean(user.canPledgeProgram || (user.canPledgeEd ?? (user.role === 'admin' || user.pledgeEd))),
   pledgeOnly: (user) => user.role === 'pledge',
 };
 
