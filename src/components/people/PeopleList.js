@@ -45,7 +45,7 @@ function Row({ person, isSelf, isOwner, checked, onToggle, onChange, onResume, o
           <p className="flex min-h-[34px] min-w-0 items-center gap-2 py-1 leading-snug text-ink">
             <span className="line-clamp-2 break-words" title={name}>{name}</span>
             {person.owner && (
-              <span className="shrink-0 rounded-full bg-gold/20 px-2 py-0.5 text-[11px] uppercase tracking-[0.12em] text-ink" title="Owners can add and remove admins">
+              <span className="shrink-0 rounded-full bg-gold/20 py-1 pr-2 pl-[calc(0.5rem+0.12em)] text-[11px] leading-none uppercase tracking-[0.12em] [text-box:trim-both_cap_alphabetic] text-ink" title="Owners can add and remove admins">
                 Owner
               </span>
             )}
