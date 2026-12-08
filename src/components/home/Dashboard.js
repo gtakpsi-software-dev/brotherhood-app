@@ -3,11 +3,12 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
-import { dashboardAPI, rushAPI } from "@/lib/api";
+import { dashboardAPI } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import { errorMessage } from "@/lib/feedbackFormat";
 import Notice from "@/components/ui/Notice";
 import Spinner from "@/components/ui/Spinner";
+import { loadLive } from "@/components/rush/useLive";
 import AdminHome from "./AdminHome";
 import AlumniToolsHome from "./AlumniToolsHome";
 import BrotherHome from "./BrotherHome";
@@ -49,6 +50,7 @@ function Greeting({ name }) {
 
 export default function Dashboard() {
   const { user, isBrother } = useAuth();
+  const userId = user?.id || null;
   const [data, setData] = useState(null);
   const [rush, setRush] = useState(undefined);
   const [error, setError] = useState("");
@@ -59,14 +61,13 @@ export default function Dashboard() {
       return undefined;
     }
     let cancelled = false;
-    rushAPI
-      .live()
-      .then(({ data: res }) => !cancelled && setRush(res.data?.season ? res.data : null))
+    loadLive(userId)
+      .then((live) => !cancelled && setRush(live?.season ? live : null))
       .catch(() => !cancelled && setRush(null));
     return () => {
       cancelled = true;
     };
-  }, [isBrother]);
+  }, [isBrother, userId]);
 
   useEffect(() => {
     dashboardAPI

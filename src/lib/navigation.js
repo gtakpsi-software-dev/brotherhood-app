@@ -4,6 +4,32 @@ export const MAIN_LINKS = [
   { href: "/pledges", label: "Pledges" },
 ];
 
+export const RUSH_LINK = { href: "/rush", label: "Rush" };
+
+export const mainLinks = (rushLive) => (rushLive ? [RUSH_LINK, ...MAIN_LINKS] : MAIN_LINKS);
+
+const RUSH_ADMIN = ["rush.pis.manage", "rush.pii", "rush.release", "rush.bidcom.manage"];
+
+export const rushSections = (live) =>
+  [
+    { href: "/rush", label: "Rushees" },
+    { href: "/rush/me", label: "My comments" },
+    { href: "/rush/pis", label: "PIS" },
+    live.can("rush.checkin") && { href: "/rush/checkin", label: "Check-in" },
+    live.can("rush.bidcom") && { href: "/rush/bidcom", label: "Bid committee" },
+    live.can("rush.sorting.view") && { href: "/rush/sorting", label: "Sorting" },
+    { href: "/rush/vote", label: "Vote" },
+    live.can("rush.vote.run") && { href: "/rush/vote/run", label: "Run vote" },
+    (live.canManage || RUSH_ADMIN.some(live.can)) && { href: "/rush/admin", label: "Admin" },
+  ].filter(Boolean);
+
+export const currentSection = (sections, pathname) =>
+  sections.filter((s) => isCurrentPath(pathname, s.href)).sort((a, b) => b.href.length - a.href.length)[0] || null;
+
+const CHROMELESS_RUSH = [/^\/rush\/vote\/present/];
+
+export const isChromelessRush = (pathname) => CHROMELESS_RUSH.some((re) => re.test(pathname));
+
 const oneOnOneLinks = ({ isBrother, isPledge }) => {
   if (isBrother) {
     return [
@@ -33,7 +59,7 @@ export const accountGroups = ({ isAdmin, isOwner, isBrother, isPledge, canEditAl
     ],
   ].filter(Boolean);
 
-const FOCUSED_ROUTES = [/^\/one-on-ones\/new/, /^\/one-on-ones\/[^/]+$/, /^\/alumni-update/, /^\/auth\//, /^\/rush\/(?!admin$|me$|checkin$|bidcom$|sorting$)[^/]+$/];
+const FOCUSED_ROUTES = [/^\/one-on-ones\/new/, /^\/one-on-ones\/[^/]+$/, /^\/alumni-update/, /^\/auth\//, /^\/rush\/(?!admin$|me$|pis$|checkin$|bidcom$|sorting$)[^/]+$/];
 
 export const isFocusedRoute = (pathname) => FOCUSED_ROUTES.some((re) => re.test(pathname));
 
