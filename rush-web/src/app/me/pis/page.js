@@ -8,19 +8,21 @@ import ErrorState from "@/components/ui/ErrorState";
 import Notice from "@/components/ui/Notice";
 import Page from "@/components/ui/Page";
 import Spinner from "@/components/ui/Spinner";
+import { invitedToInterview } from "@/lib/season";
 import useRushee from "@/lib/useRushee";
 
 export default function PisPage() {
   const router = useRouter();
   const { loading, error, retry, season, registration } = useRushee();
 
-  if (loading) return <Page title="Change availability"><Spinner /></Page>;
-  if (error) return <Page title="Change availability"><ErrorState error={error} onRetry={retry} /></Page>;
+  if (loading) return <Page title="Interview times"><Spinner /></Page>;
+  if (error) return <Page title="Interview times"><ErrorState error={error} onRetry={retry} /></Page>;
   if (!registration) return <Redirect to="/register" />;
+  if (!invitedToInterview(registration)) return <Redirect to="/me" />;
 
   if (!registration.pisEditable) {
     return (
-      <Page title="Change availability">
+      <Page title="Interview times">
         <Notice>
           {registration.pisAssigned
             ? "Your interview time is set, so availability can't be changed here. Email the chapter if you need a different time."
@@ -33,11 +35,18 @@ export default function PisPage() {
     );
   }
 
+  const title = registration.pis?.availability?.length ? "Change your times" : "Pick your times";
+
   return (
-    <Page title="Change availability" description="Mark every time you could make for your PIS.">
+    <Page title={title} description="Mark every time you could make for your PIS.">
       <div className="space-y-8">
         <PisIntro season={season} />
-        <AvailabilityPicker season={season} registration={registration} onSaved={() => router.push("/me")} onCancel={() => router.push("/me")} />
+        <AvailabilityPicker
+          season={season}
+          registration={registration}
+          onSaved={() => router.push("/me")}
+          actions={[{ label: "Cancel", href: "/me" }]}
+        />
       </div>
     </Page>
   );

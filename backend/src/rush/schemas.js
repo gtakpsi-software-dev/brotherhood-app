@@ -4,12 +4,15 @@ const { isTimezone } = require('../utils/feedbackTime');
 const { TERMS, VISIBILITIES } = require('./models/RushSeason');
 const { METHODS } = require('./models/RushAttendance');
 const { REASONS } = require('./models/RushCommentFlag');
-const { BLINDABLE, TAG_COLORS } = require('./defaults');
+const { BLINDABLE, TAG_COLORS, BIDCOM_STAGES } = require('./defaults');
+const { NIGHT_KINDS } = require('./nights');
 
 const LIST_MAX = 100;
 const ITEM_MAX = 100;
 const NIGHTS_MAX = 12;
 const SLOTS_PER_RUN = 96;
+const SECTIONS_MAX = 40;
+const STAGE_KEYS = BIDCOM_STAGES.map((s) => s.key);
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
@@ -42,6 +45,7 @@ const night = z.strictObject({
   commentClosesAt: instant('Comments close').optional(),
   releasedToBidcomAt: instant('Released').optional(),
   isOpenNight: z.boolean().optional(),
+  kind: z.enum(NIGHT_KINDS, { error: 'Pick open night, closed night or event.' }).optional(),
 });
 
 const rubric = z
@@ -90,10 +94,21 @@ const seasonFields = {
   commentVisibility: z.enum(VISIBILITIES, { error: 'Choose who sees comments.' }),
   blindFields: z.array(z.enum(BLINDABLE, { error: 'Unknown blind field.' })).max(BLINDABLE.length).transform((items) => [...new Set(items)]),
   bidcomSections: z
-    .array(z.strictObject({ key: columnKey, label: required(60, 'Section name') }))
+    .array(
+      z.strictObject({
+        key: columnKey,
+        label: required(60, 'Section name'),
+        stage: z.enum(STAGE_KEYS, { error: 'Pick open nights, PIS or closed night.' }).default('open'),
+        invite: z.enum(['pis', 'closedNight'], { error: 'Unknown invite.' }).optional(),
+      })
+    )
     .min(1, 'Add at least one summary section.')
-    .max(8, 'At most 8 summary sections.')
-    .refine(unique, 'Two summary sections have the same key.'),
+    .max(SECTIONS_MAX, `At most ${SECTIONS_MAX} summary sections.`)
+    .refine(unique, 'Two summary sections have the same key.')
+    .refine((items) => {
+      const invites = items.filter((i) => i.invite).map((i) => i.invite);
+      return new Set(invites).size === invites.length;
+    }, 'Each invite can only appear in one section.'),
   sorting: z.strictObject({
     columns: z
       .array(z.strictObject({ key: columnKey, label: required(40, 'Column name') }))
@@ -133,6 +148,51 @@ const updateSeason = z.strictObject({
 
 const bidCommittee = z.strictObject({ members: z.array(objectId).max(60, 'At most 60 bid committee members.') });
 
+const bidcomCriteria = z.strictObject({
+  criteria: z
+    .array(
+      z.strictObject({
+        key: columnKey,
+        label: required(40, 'Criteria name'),
+        points: z.array(required(300, 'Each point')).max(12, 'At most 12 points per card.'),
+      })
+    )
+    .min(1, 'Add at least one set of criteria.')
+    .max(8, 'At most 8 sets of criteria.')
+    .refine(unique, 'Two criteria have the same key.'),
+});
+
+const meetingDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Dates look like 2027-02-03.');
+
+const meetingGroup = z.strictObject({
+  room: text(40, 'Room').default(''),
+  leadId: objectId.nullable().default(null),
+  memberIds: z.array(objectId).max(40, 'At most 40 people in a group.').default([]),
+  standbyIds: z.array(objectId).max(20, 'At most 20 standby members in a group.').default([]),
+});
+
+const meeting = z.strictObject({
+  stage: z.enum(STAGE_KEYS, { error: 'Pick open nights, PIS or closed night.' }),
+  groups: z.array(meetingGroup).min(1, 'Set up Bid Comm 1.').max(2, 'There are two groups.'),
+});
+
+const groupNumber = z.union([z.literal(1), z.literal(2)], { error: 'Pick group 1 or 2.' });
+
+const discussed = z.strictObject({ group: groupNumber.optional() });
+
+const QUICK_KINDS = ['move', 'pisInvite', 'closedInvite', 'custom'];
+
+const quickVote = z
+  .strictObject({
+    code: anonCode,
+    kind: z.enum(QUICK_KINDS, { error: 'Pick a kind of vote.' }),
+    question: text(200, 'Question').optional(),
+    group: groupNumber.optional(),
+  })
+  .refine((body) => body.kind !== 'custom' || Boolean(body.question), 'Write the question.');
+
+const quickCast = z.strictObject({ choice: z.string().regex(/^[A-Za-z_]{1,20}$/, 'Pick one of the choices.') });
+
 const flag = z.strictObject({
   reason: z.enum(REASONS, { error: 'Pick a reason.' }),
   note: text(500, 'Note').default(''),
@@ -148,6 +208,15 @@ const sectionSave = z.strictObject({
 const placement = z.strictObject({ column: columnKey.nullable() });
 
 const confirmPlacement = z.strictObject({ column: columnKey });
+
+const INVITE_STAGES = ['pis', 'closedNight'];
+
+const inviteStage = z.enum(INVITE_STAGES, { error: 'Unknown invite.' });
+
+const inviteMark = z.strictObject({
+  invited: z.boolean({ error: 'invited must be true or false.' }),
+  reason: text(1000, 'Reason').optional(),
+});
 
 const sortingMove = z
   .strictObject({
@@ -234,12 +303,22 @@ module.exports = {
   checkin,
   searchQuery,
   bidCommittee,
+  bidcomCriteria,
+  meetingDate,
+  meeting,
+  discussed,
+  quickVote,
+  quickCast,
+  QUICK_KINDS,
   flag,
   updateFlag,
   sectionSave,
   placement,
   confirmPlacement,
   sortingMove,
+  inviteStage,
+  inviteMark,
+  INVITE_STAGES,
   sinceQuery,
   namesQuery,
   anonCode,

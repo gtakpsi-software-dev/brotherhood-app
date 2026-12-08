@@ -179,7 +179,7 @@ test('anon codes are stable, unique and not the rush numbers', async () => {
 test('copying a season keeps bid committee settings but not the committee or releases', async () => {
   const custom = {
     blindFields: ['name', 'photo'],
-    bidcomSections: [{ key: 'overall', label: 'Overall' }],
+    bidcomSections: [{ key: 'overall', label: 'Overall', stage: 'open' }],
     sorting: { columns: [{ key: 'UNSORTED', label: 'New' }, { key: 'NO', label: 'No' }], tags: [{ key: 'legacy', label: 'Legacy', color: 'gold' }], brothersCanView: true },
   };
   const dropUsed = { sorting: { columns: [{ key: 'YES', label: 'Yes' }, { key: 'NO', label: 'No' }] } };

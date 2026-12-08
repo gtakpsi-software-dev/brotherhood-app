@@ -1,8 +1,10 @@
 const { commentWindow, rubricOf, visibilityOf } = require('./windows');
-const { blindOf, sectionsOf } = require('./blind');
+const { blindOf } = require('./blind');
+const { sectionsOf, criteriaOf } = require('./sections');
 const { sortingOf } = require('./board');
 const { votingOf } = require('./voting');
-const { pisSettingsOf, isOpenNight } = require('./pisQuestions');
+const { pisSettingsOf } = require('./pisQuestions');
+const { nightKind, rushNights, publicNights } = require('./nights');
 
 const presentNight = (night) => ({
   id: night.id,
@@ -58,7 +60,8 @@ const presentSeason = (season) => ({
     commentOpensAt: n.commentOpensAt || null,
     commentClosesAt: n.commentClosesAt || null,
     releasedToBidcomAt: n.releasedToBidcomAt || null,
-    isOpenNight: isOpenNight(n),
+    kind: nightKind(n),
+    isOpenNight: nightKind(n) === 'open',
   })),
   form: presentForm(season.form),
   pis: { ...presentPis(season.pis), ...pisSettingsOf(season) },
@@ -67,11 +70,13 @@ const presentSeason = (season) => ({
   commentVisibility: visibilityOf(season),
   bidCommittee: (season.bidCommittee || []).map(String),
   blindFields: blindOf(season),
-  bidcomSections: sectionsOf(season).map((s) => ({ key: s.key, label: s.label })),
+  bidcomSections: sectionsOf(season).map((s) => ({ key: s.key, label: s.label, stage: s.stage, ...(s.invite && { invite: s.invite }) })),
+  bidcomCriteria: criteriaOf(season),
   sorting: presentSorting(season),
   voting: votingOf(season),
   publishedVersion: season.publishedVersion || 0,
   publishedAt: season.publishedAt || null,
+  invitesPublishedAt: { pis: season.invitesPublishedAt?.pis || null, closedNight: season.invitesPublishedAt?.closedNight || null },
   hasUnpublishedChanges:
     season.status === 'live' && Boolean(season.editedAt && season.publishedAt && season.editedAt > season.publishedAt),
   createdAt: season.createdAt,
@@ -95,7 +100,7 @@ const publicSeason = (season, publishedAt) => ({
   timezone: season.timezone,
   registrationOpensAt: season.registrationOpensAt,
   registrationClosesAt: season.registrationClosesAt,
-  nights: (season.nights || []).map(presentNight),
+  nights: publicNights(season).map((n) => ({ ...presentNight(n), kind: nightKind(n) })),
   form: presentForm(season.form),
   pis: presentPis(season.pis),
   contactEmail: season.contactEmail || '',
@@ -139,7 +144,7 @@ const presentLiveSeason = (season) => ({
   id: season._id,
   name: season.name,
   timezone: season.timezone,
-  nights: (season.nights || []).map(presentLiveNight),
+  nights: rushNights(season).map((n) => ({ ...presentLiveNight(n), kind: nightKind(n) })),
   rubric: presentRubric(rubricOf(season)),
   commentVisibility: visibilityOf(season),
 });

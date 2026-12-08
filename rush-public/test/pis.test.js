@@ -23,6 +23,7 @@ describe('pis', () => {
     n += 1;
     email = `pis${n}@example.edu`;
     token = await t.register(email);
+    await h.invitePis(email);
   });
 
   const save = (slots, flexWindow = false, as = token) =>
@@ -138,8 +139,9 @@ describe('pis', () => {
     const closesAt = new Date(Date.now() - h.HOUR);
     await h.setSeason({ 'pis.availabilityClosesAt': closesAt });
     const pub = await t.api().get('/v1/season').expect(200);
-    assert.equal(pub.body.season.pis.availabilityClosesAt, closesAt.toISOString());
-    const me =await t.as(token).get('/v1/me').expect(200);
+    assert.ok(!('pis' in pub.body.season));
+    const me = await t.as(token).get('/v1/me').expect(200);
+    assert.equal(me.body.registration.invites.pis.availabilityClosesAt, closesAt.toISOString());
     assert.equal(me.body.registration.pisEditable, false);
     const res = await save([a], true).expect(403);
     assert.match(res.body.message, /availability is closed/);

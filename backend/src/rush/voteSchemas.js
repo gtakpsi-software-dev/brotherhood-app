@@ -44,7 +44,31 @@ const timer = z
   .strictObject({
     action: z.enum(TIMER_ACTIONS, { error: 'Pick a timer action.' }),
     minutes: z.number().int().min(1, 'Add 1 to 10 minutes.').max(10, 'Add 1 to 10 minutes.').optional(),
+    seconds: z.number().int('Use whole seconds.').min(-600, 'Change the time by at most 10 minutes.').max(3600, 'The timer can be at most 60 minutes.').optional(),
   })
-  .refine((body) => (body.action === 'add') === (body.minutes !== undefined), 'Send minutes only when adding time.');
+  .refine((body) => (body.action === 'add') === (body.minutes !== undefined), 'Send minutes only when adding time.')
+  .refine((body) => ['adjust', 'set'].includes(body.action) === (body.seconds !== undefined), 'Send seconds only when changing or setting the time.')
+  .refine((body) => body.action !== 'adjust' || (body.seconds !== 0 && Math.abs(body.seconds) <= 600), 'Change the time by at most 10 minutes.')
+  .refine((body) => body.action !== 'set' || body.seconds >= 0, "The time can't be negative.");
 
-module.exports = { cast, floor, rushee, ballot, timer };
+const headcount = z.strictObject({
+  headcount: z
+    .number({ error: 'Enter how many brothers are in the room.' })
+    .int('Enter a whole number.')
+    .min(0, 'Headcount must be 0 to 500.')
+    .max(500, 'Headcount must be 0 to 500.')
+    .nullable(),
+});
+
+const revealCursor = z.discriminatedUnion(
+  'action',
+  [
+    z.strictObject({ action: z.literal('next') }),
+    z.strictObject({ action: z.literal('back') }),
+    z.strictObject({ action: z.literal('show') }),
+    z.strictObject({ action: z.literal('jump'), step: z.number({ error: 'Pick a step.' }).int('Pick a step.').min(0, 'Pick a step.').max(1000, 'Pick a step.') }),
+  ],
+  { error: 'Pick next, back, show or jump.' }
+);
+
+module.exports = { cast, floor, rushee, ballot, timer, headcount, revealCursor };

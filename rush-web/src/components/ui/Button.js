@@ -28,3 +28,12 @@ export default function Button({ href, variant, size, className, type = "button"
   if (href) return <Link href={href} className={classes} {...props} />;
   return <button type={type} className={classes} {...props} />;
 }
+
+const textBase =
+  "inline-flex min-h-11 items-center justify-center rounded-full px-3 text-sm font-medium text-navy underline-offset-4 transition-colors hover:underline disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-bright";
+
+export function TextButton({ href, className = "", type = "button", ...props }) {
+  const classes = `${textBase} ${className}`;
+  if (href) return <Link href={href} className={classes} {...props} />;
+  return <button type={type} className={classes} {...props} />;
+}

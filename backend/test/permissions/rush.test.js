@@ -62,3 +62,34 @@ test('a brother with rush.manage runs seasons but not PIS contact details', asyn
   assert.equal((await rush(brother).get(`/seasons/${season._id}/registrations`)).status, 403);
   assert.equal((await rush(brother).put(`/seasons/${season._id}/bid-committee`, { members: [] })).status, 403);
 });
+
+test('only a brother granted rush.vote.run sets the vote headcount', async () => {
+  await setRushAudience('everyone');
+  const owner = as(app, await makeOwner());
+  const brother = await makeUser('brother');
+  const season = await RushSeason.create({ name: 'Spring 2027', term: 'Spring', year: 2027, status: 'live' });
+
+  assert.equal((await rush(brother).put('/vote/headcount', { headcount: 40 })).status, 403);
+  await owner.post('/groups', { name: 'VPO', permissions: ['rush.vote.run'], members: [brother.id] });
+  const saved = await rush(brother).put('/vote/headcount', { headcount: 40 });
+  assert.equal(saved.status, 200, saved.body.message);
+  assert.equal(saved.body.data.headcount, 40);
+  assert.equal((await RushSeason.findById(season._id).lean()).voteHeadcount, 40);
+  assert.equal((await rush(brother).get('/vote/state')).body.data.headcount, 40);
+});
+
+test('only a brother granted rush.vote.run moves the reveal; a pledge in that group cannot', async () => {
+  await setRushAudience('everyone');
+  const owner = as(app, await makeOwner());
+  const brother = await makeUser('brother');
+  const pledge = await makeUser('pledge');
+  await RushSeason.create({ name: 'Spring 2027', term: 'Spring', year: 2027, status: 'live', revealStartedAt: new Date() });
+
+  assert.equal((await rush(brother).post('/vote/reveal/cursor', { action: 'jump', step: 1 })).status, 403);
+  await owner.post('/groups', { name: 'VPO', permissions: ['rush.vote.run'], members: [brother.id, pledge.id] });
+  const moved = await rush(brother).post('/vote/reveal/cursor', { action: 'jump', step: 1 });
+  assert.equal(moved.status, 200, moved.body.message);
+  assert.deepEqual(moved.body.data.cursor, { step: 1, shown: false, total: 2 });
+  assert.equal((await rush(pledge).post('/vote/reveal/cursor', { action: 'back' })).status, 403);
+  assert.equal((await rush(brother).get('/vote/state')).body.data.reveal.kind, 'pledgeClass');
+});

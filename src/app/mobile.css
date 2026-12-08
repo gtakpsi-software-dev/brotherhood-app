@@ -1,25 +1,32 @@
 :root {
-  --header-h: 3.5rem;
+  --site-header-h: 3.5rem;
+  --header-h: var(--site-header-h);
   --tabbar-h: 3.75rem;
+  --rushnav-h: 2.75rem;
 }
 
 @media (min-width: 768px) {
   :root {
-    --header-h: 4rem;
+    --site-header-h: 4rem;
     --tabbar-h: 0px;
+    --rushnav-h: 3rem;
   }
 }
 
 @media (display-mode: standalone) {
   :root {
-    --header-h: calc(3.5rem + env(safe-area-inset-top));
+    --site-header-h: calc(3.5rem + env(safe-area-inset-top));
   }
 }
 
 @media (display-mode: standalone) and (min-width: 768px) {
   :root {
-    --header-h: calc(4rem + env(safe-area-inset-top));
+    --site-header-h: calc(4rem + env(safe-area-inset-top));
   }
+}
+
+.rush-shell {
+  --header-h: calc(var(--site-header-h) + var(--rushnav-h));
 }
 
 html {
@@ -41,6 +48,7 @@ body {
 .bottom-safe { bottom: env(safe-area-inset-bottom); }
 
 .top-header { top: var(--header-h); }
+.top-site-header { top: var(--site-header-h); }
 
 .hit {
   position: relative;

@@ -26,6 +26,7 @@ describe('isolation', () => {
     slot = await h.createSlot({ capacity: 5 });
     first = await t.register(FIRST, FIRST_PROFILE);
     await t.as(first).put('/v1/me/photo').attach('photo', h.JPEG, 'a.jpg').expect(200);
+    await h.invitePis(FIRST);
     await t.as(first).put('/v1/me/pis/availability').send({ slotIds: [String(slot._id)], flexWindow: true }).expect(200);
     const startsAt = new Date(slot.startsAt);
     await h.models.Registration.collection.updateOne(

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
+import { QrCodeIcon } from "@heroicons/react/24/outline";
 import { rushAPI } from "@/lib/api";
 import { errorMessage } from "@/lib/feedbackFormat";
 import ProtectedRoute from "@/components/ProtectedRoute";
@@ -15,6 +16,16 @@ import Notice from "@/components/ui/Notice";
 import Spinner from "@/components/ui/Spinner";
 
 const NOT_FOUND = 404;
+const SCAN_HREF = "/rush/checkin?mode=scan";
+
+function ScanNext() {
+  return (
+    <Button href={SCAN_HREF} size="sm" variant="outline" className="min-h-12 w-full">
+      <QrCodeIcon className="h-5 w-5" aria-hidden />
+      Scan the next one in the app
+    </Button>
+  );
+}
 const DOOR_ONLY = {
   title: "No check-in access",
   description: "Checking rushees in is for brothers. Ask the rush chair if you think this is wrong.",
@@ -58,7 +69,12 @@ function Scan({ live }) {
         <EmptyState
           title={unknown ? "Unknown QR code" : "Couldn't load"}
           description={unknown ? "This code isn't for this rush. Ask them to reopen their page on the rush site, or find them by name." : state.error}
-          action={<Button href="/rush/checkin">Search by name</Button>}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button href={SCAN_HREF}>Scan in the app</Button>
+              <Button href="/rush/checkin" variant="outline">Search by name</Button>
+            </div>
+          }
         />
       </div>
     );
@@ -71,7 +87,7 @@ function Scan({ live }) {
   return (
     <div className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pb-8 pt-5">
       <p className="text-center text-xs font-semibold uppercase tracking-[0.2em] text-gold-deep">{night ? `Check-in · ${night.name}` : "Check-in"}</p>
-      <div className="mx-auto mt-4 w-full max-w-[17rem]">
+      <div className="mx-auto mt-4 w-full max-w-[12rem] sm:max-w-[17rem]">
         <RusheePhoto rushee={rushee} eager className="aspect-[4/5] w-full rounded-[28px] text-5xl shadow-sm" />
       </div>
       <h1 className="mt-5 text-center font-display text-2xl uppercase tracking-[0.08em] text-navy">{fullName(rushee)}</h1>
@@ -79,15 +95,17 @@ function Scan({ live }) {
       {rushee.rushNumber && <p className="mt-1 text-center text-sm text-muted">Rushee #{rushee.rushNumber}</p>}
       <div className="mt-6 space-y-3">
         <Notice tone="error">{error}</Notice>
+        {(result?.notInvited ?? data.notInvited) && <Notice>Not on the closed night invite list. You can still check them in.</Notice>}
         {record ? (
           <CheckedIn season={season} record={record} already={!result || result.alreadyCheckedIn} />
         ) : night ? (
-          <Button size="lg" className="min-h-16 w-full text-lg" onClick={checkIn} disabled={busy}>
-            {busy ? "Checking in..." : `Check in for ${night.name}`}
+          <Button size="lg" className="min-h-20 w-full text-xl shadow-md" onClick={checkIn} disabled={busy}>
+            {busy ? "Checking in..." : "Check in"}
           </Button>
         ) : (
           <Notice>Check-in is closed right now. It opens 30 minutes before a night starts.</Notice>
         )}
+        <ScanNext />
       </div>
       <div className="mt-auto flex justify-center gap-2 pt-8">
         <Button href="/rush/checkin" size="sm" variant="outline">Door list</Button>

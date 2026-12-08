@@ -51,7 +51,7 @@ const activeBrothers = (ids) =>
 const loadContext = async (season) => {
   const [slots, registrations, availability, interviews] = await Promise.all([
     seasonSlots(season),
-    registrationsFor(season, { select: `${BROTHER_FIELDS} pis pisAssigned pisReopenedAt` }),
+    registrationsFor(season, { select: `${BROTHER_FIELDS} pis pisAssigned pisReopenedAt invites.pis.publishedAt` }),
     RushPisAvailability.find({ seasonId: season._id }).lean(),
     RushPisInterview.find({ seasonId: season._id }).lean(),
   ]);
@@ -67,6 +67,8 @@ const loadContext = async (season) => {
   };
 };
 
+const invitedToPis = (reg) => Boolean(reg?.invites?.pis);
+
 const assignedFor = (season, interview, now) =>
   interview ? { startsAt: interview.startsAt, endsAt: interview.endsAt, locationText: season.pis?.locationText || '', publishedAt: now } : null;
 
@@ -79,21 +81,24 @@ const presentBoard = (season, ctx) => {
   const known = new Set(ctx.rushees.map(({ rushee }) => String(rushee._id)));
   const load = new Map();
   ctx.interviews.forEach((i) => i.interviewerIds.forEach((id) => load.set(String(id), (load.get(String(id)) || 0) + 1)));
-  const rushees = ctx.rushees.map(({ reg, rushee }) => {
-    const interview = byRushee.get(String(rushee._id));
-    return {
-      id: rushee._id,
-      firstName: reg.firstName || '',
-      lastName: reg.lastName || '',
-      hasPhoto: Boolean(reg.photo?.fileId),
-      slotIds: (reg.pis?.availability || []).map(String),
-      flexWindow: Boolean(reg.pis?.flexWindow),
-      assignedAt: reg.pisAssigned?.startsAt || null,
-      reopened: Boolean(reg.pisReopenedAt && !reg.pisAssigned),
-      interviewId: interview?._id || null,
-      unpublished: outdated(reg.pisAssigned, assignedFor(season, interview, null)),
-    };
-  });
+  const rushees = ctx.rushees
+    .filter(({ reg, rushee }) => invitedToPis(reg) || byRushee.has(String(rushee._id)))
+    .map(({ reg, rushee }) => {
+      const interview = byRushee.get(String(rushee._id));
+      return {
+        id: rushee._id,
+        firstName: reg.firstName || '',
+        lastName: reg.lastName || '',
+        hasPhoto: Boolean(reg.photo?.fileId),
+        slotIds: (reg.pis?.availability || []).map(String),
+        flexWindow: Boolean(reg.pis?.flexWindow),
+        assignedAt: reg.pisAssigned?.startsAt || null,
+        reopened: Boolean(reg.pisReopenedAt && !reg.pisAssigned),
+        interviewId: interview?._id || null,
+        invited: invitedToPis(reg),
+        unpublished: outdated(reg.pisAssigned, invitedToPis(reg) ? assignedFor(season, interview, null) : null),
+      };
+    });
   return {
     timezone: season.timezone,
     settings: { ...settings, flexWindowMinutes: season.pis?.flexWindowMinutes ?? 30, locationText: season.pis?.locationText || '' },
@@ -181,7 +186,7 @@ const buildSchedule = handle('Building the PIS schedule', async (req, res) => {
     const settings = pisSettingsOf(req.season);
     const result = schedule({
       slots: ctx.slots.map((s) => ({ id: String(s._id), startsAt: s.startsAt, endsAt: s.endsAt, capacity: s.capacity, closed: s.closed, fallback: s.fallback })),
-      rushees: ctx.rushees.map(({ reg, rushee }) => ({ id: String(rushee._id), slotIds: (reg.pis?.availability || []).map(String), flexWindow: Boolean(reg.pis?.flexWindow) })),
+      rushees: ctx.rushees.filter(({ reg }) => invitedToPis(reg)).map(({ reg, rushee }) => ({ id: String(rushee._id), slotIds: (reg.pis?.availability || []).map(String), flexWindow: Boolean(reg.pis?.flexWindow) })),
       brothers: ctx.brothers,
       existing: ctx.interviews.map((i) => ({
         rusheeId: String(i.rusheeId),
@@ -242,7 +247,9 @@ const respondBoard = async (req, res, status = 200) => {
 const placeRushee = handle('Placing rushee', async (req, res) => {
   const body = parse(schemas.place, req.body);
   const rushee = await Rushee.findOne({ _id: body.rusheeId, seasonId: req.season._id }).lean();
-  if (!rushee || !(await intake().Registration.exists({ _id: rushee.intakeId, seasonId: String(req.season._id) }))) throw httpError(404, 'Rushee not found.');
+  const reg = rushee && (await intake().Registration.findOne({ _id: rushee.intakeId, seasonId: String(req.season._id) }).select('invites.pis').lean());
+  if (!reg) throw httpError(404, 'Rushee not found.');
+  if (!invitedToPis(reg)) throw httpError(409, "This rushee doesn't have a published PIS invite.");
   const slot = await openSlot(req.season, body.slotId, null);
   try {
     await RushPisInterview.create({ seasonId: req.season._id, rusheeId: rushee._id, slotId: slot._id, startsAt: slot.startsAt, endsAt: slot.endsAt, interviewerIds: [], manual: true });
@@ -298,14 +305,14 @@ const publishSchedule = handle('Publishing the PIS schedule', async (req, res) =
   const season = req.season;
   const now = new Date();
   const [registrations, interviews] = await Promise.all([
-    intake().Registration.find({ seasonId: String(season._id) }).select('pisAssigned').lean(),
+    intake().Registration.find({ seasonId: String(season._id) }).select('pisAssigned invites.pis.publishedAt').lean(),
     RushPisInterview.find({ seasonId: season._id }).lean(),
   ]);
   const rushees = await Rushee.find({ seasonId: season._id, intakeId: { $in: registrations.map((r) => r._id) } }).select('intakeId').lean();
   const rusheeOf = new Map(rushees.map((r) => [String(r.intakeId), String(r._id)]));
   const byRushee = new Map(interviews.map((i) => [String(i.rusheeId), i]));
   const ops = registrations
-    .map((reg) => ({ reg, desired: assignedFor(season, byRushee.get(rusheeOf.get(String(reg._id))), now) }))
+    .map((reg) => ({ reg, desired: invitedToPis(reg) ? assignedFor(season, byRushee.get(rusheeOf.get(String(reg._id))), now) : null }))
     .filter(({ reg, desired }) => outdated(reg.pisAssigned, desired))
     .map(({ reg, desired }) => ({ updateOne: { filter: { _id: reg._id, seasonId: String(season._id) }, update: { $set: { pisAssigned: desired } } } }));
   if (ops.length) await intake().Registration.collection.bulkWrite(ops, { ordered: false });

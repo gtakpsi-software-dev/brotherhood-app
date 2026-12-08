@@ -1,4 +1,5 @@
 const { defaultRubric } = require('./defaults');
+const { isRushNight } = require('./nights');
 
 const MINUTE_MS = 60 * 1000;
 const COMMENT_GRACE_MS = 6 * 60 * MINUTE_MS;
@@ -21,7 +22,7 @@ const contains = ({ opensAt, closesAt }, now) => Boolean(opensAt && closesAt) &&
 
 const latestWhere = (season, test, now) =>
   (season?.nights || [])
-    .filter((night) => test(night, now))
+    .filter((night) => isRushNight(night) && test(night, now))
     .sort((a, b) => time(b.startsAt) - time(a.startsAt))[0] || null;
 
 const commentNight = (season, now = new Date()) => latestWhere(season, (n, at) => contains(commentWindow(n), at), now);
@@ -30,7 +31,7 @@ const checkinNight = (season, now = new Date()) => latestWhere(season, (n, at) =
 
 const commentsOpen = (season, nightId, now = new Date()) => {
   const night = (season.nights || []).find((n) => n.id === nightId);
-  return Boolean(night && contains(commentWindow(night), now));
+  return Boolean(night && isRushNight(night) && contains(commentWindow(night), now));
 };
 
 const rubricOf = (season) => (season?.rubric?.categories?.length ? season.rubric : defaultRubric());

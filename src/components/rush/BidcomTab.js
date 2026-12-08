@@ -6,6 +6,7 @@ import { rushAPI, usersAPI } from "@/lib/api";
 import { errorMessage } from "@/lib/feedbackFormat";
 import { formatWhen } from "@/lib/zonedTime";
 import Button from "@/components/ui/Button";
+import { PillSelect } from "@/components/ui/Field";
 import Notice from "@/components/ui/Notice";
 import LabelListEditor, { toItems, withKeys } from "./LabelListEditor";
 import MemberPicker from "./MemberPicker";
@@ -128,9 +129,9 @@ function Releases({ season, onSaved }) {
         <h3 className={sectionTitle}>Release comments</h3>
         <p className="mt-1 text-xs text-muted">Bid committee sees a night&apos;s comments only after you release them. Admins always see everything.</p>
       </div>
-      {season.nights.length ? (
+      {season.nights.some((n) => n.kind !== "event") ? (
         <ul className="space-y-2.5">
-          {season.nights.map((night) => (
+          {season.nights.filter((n) => n.kind !== "event").map((night) => (
             <ReleaseRow key={`${night.id}-${night.releasedToBidcomAt}`} season={season} night={night} onSaved={onSaved} />
           ))}
         </ul>
@@ -138,6 +139,32 @@ function Releases({ season, onSaved }) {
         <p className="text-sm text-muted">Add nights on the Season tab first.</p>
       )}
     </section>
+  );
+}
+
+const STAGES = [
+  { key: "open", label: "Open nights" },
+  { key: "pis", label: "PIS" },
+  { key: "closed", label: "Closed night" },
+];
+
+const SECTION_KINDS = [
+  { key: "", label: "Notes" },
+  { key: "pis", label: "PIS invite" },
+  { key: "closedNight", label: "Closed night invite" },
+];
+
+function SectionKind({ item, items, onChange, disabled }) {
+  const used = new Set(items.filter((i) => i.uid !== item.uid && i.invite).map((i) => i.invite));
+  return (
+    <div className="pb-0.5">
+      <label htmlFor={`kind-${item.uid}`} className="sr-only">Kind</label>
+      <PillSelect id={`kind-${item.uid}`} value={item.invite || ""} onChange={(e) => onChange({ invite: e.target.value || undefined })} disabled={disabled}>
+        {SECTION_KINDS.map((k) => (
+          <option key={k.key} value={k.key} disabled={Boolean(k.key) && used.has(k.key)}>{k.label}</option>
+        ))}
+      </PillSelect>
+    </div>
   );
 }
 
@@ -160,7 +187,10 @@ function Settings({ season, onSaved }) {
     setBusy(true);
     setError("");
     try {
-      const body = { blindFields: BLINDABLE.filter((f) => blind.has(f.key)).map((f) => f.key), bidcomSections: withKeys(sections, keyFor) };
+      const body = {
+        blindFields: BLINDABLE.filter((f) => blind.has(f.key)).map((f) => f.key),
+        bidcomSections: withKeys(sections, keyFor, (item) => ({ stage: item.stage, ...(item.invite && { invite: item.invite }) })),
+      };
       const { data } = await rushAPI.updateSeason(season.id, body);
       onSaved(data.data, "Saved the bid committee settings.");
     } catch (err) {
@@ -188,9 +218,27 @@ function Settings({ season, onSaved }) {
       <section className="space-y-3">
         <div>
           <h3 className={sectionTitle}>Summary sections</h3>
-          <p className="mt-1 text-xs text-muted">Bid committee writes one shared summary per rushee with these sections.</p>
+          <p className="mt-1 text-xs text-muted">The scribing template for each stage. An invite section shows the invite switch and its reason instead of a text box.</p>
         </div>
-        <LabelListEditor idPrefix="section" noun="Section" items={sections} onChange={setSections} max={8} disabled={busy} />
+        {STAGES.map((stage) => {
+          const mine = sections.filter((i) => i.stage === stage.key);
+          return (
+            <div key={stage.key} className="space-y-2">
+              <p className="font-display text-xs uppercase tracking-[0.16em] text-navy">{stage.label}</p>
+              <LabelListEditor
+                idPrefix={`section-${stage.key}`}
+                noun="Section"
+                items={mine}
+                onChange={(next) => setSections((current) => STAGES.flatMap((s) => (s.key === stage.key ? next : current.filter((i) => i.stage === s.key))))}
+                min={0}
+                max={15}
+                fresh={{ stage: stage.key }}
+                disabled={busy}
+                extra={(item, change) => <SectionKind item={item} items={sections} onChange={change} disabled={busy} />}
+              />
+            </div>
+          );
+        })}
       </section>
       <Notice tone="error">{error}</Notice>
       <div className="flex justify-end">
@@ -204,6 +252,15 @@ export default function BidcomTab({ season, permissions, onSaved }) {
   const version = `${season.id}-${season.updatedAt}`;
   return (
     <div className="space-y-6">
+      {season.status === "live" && (permissions["rush.bidcom.manage"] || permissions["rush.bidcom"]) && (
+        <section className={`${card} flex flex-wrap items-center justify-between gap-3`}>
+          <div>
+            <h3 className={sectionTitle}>Meeting rooms</h3>
+            <p className="mt-1 text-xs text-muted">Set Bid Comm 1 and 2, their leads and standby members for each meeting night.</p>
+          </div>
+          <Button href="/rush/bidcom/rooms" size="sm" variant="outline">Set up rooms</Button>
+        </section>
+      )}
       {permissions["rush.bidcom.manage"] && <Members key={`members-${version}`} season={season} onSaved={onSaved} />}
       {permissions["rush.release"] && <Releases season={season} onSaved={onSaved} />}
       <Settings key={`settings-${version}`} season={season} onSaved={onSaved} />

@@ -10,20 +10,30 @@ import {
   ChevronRightIcon,
   HomeIcon,
   UserGroupIcon,
+  UserPlusIcon,
   UsersIcon,
 } from "@heroicons/react/24/outline";
 import { useAuth } from "@/lib/AuthContext";
 import { accountGroups, isCurrentPath, isFocusedRoute } from "@/lib/navigation";
+import useRushLive from "@/components/rush/useRushLive";
 import Avatar from "./Avatar";
 
-const tabsFor = (isPledge) => [
-  { href: "/", label: "Home", Icon: HomeIcon },
-  { href: "/brothers", label: "Brothers", Icon: UserGroupIcon },
-  isPledge
-    ? { href: "/my-one-on-ones", label: "1:1s", Icon: ChatBubbleLeftRightIcon }
-    : { href: "/pledges", label: "Pledges", Icon: UsersIcon },
-  { href: "/alumni", label: "Alumni", Icon: AcademicCapIcon },
-];
+const HOME = { href: "/", label: "Home", Icon: HomeIcon };
+const RUSH = { href: "/rush", label: "Rush", Icon: UserPlusIcon };
+const BROTHERS = { href: "/brothers", label: "Brothers", Icon: UserGroupIcon };
+const ALUMNI = { href: "/alumni", label: "Alumni", Icon: AcademicCapIcon };
+
+const tabsFor = (isPledge, rushLive) => {
+  if (rushLive) return [HOME, RUSH, BROTHERS, ALUMNI];
+  return [
+    HOME,
+    BROTHERS,
+    isPledge
+      ? { href: "/my-one-on-ones", label: "1:1s", Icon: ChatBubbleLeftRightIcon }
+      : { href: "/pledges", label: "Pledges", Icon: UsersIcon },
+    ALUMNI,
+  ];
+};
 
 function MeSheet({ user, groups, onClose, onSignOut }) {
   const panel = useRef(null);
@@ -90,13 +100,14 @@ export default function TabBar() {
   const router = useRouter();
   const { user, isSignedIn, isLoading, isBrother, isAdmin, isOwner, canEditAlumni, canPledgeEd, hasFeature, signOut } = useAuth();
   const [meOpen, setMeOpen] = useState(false);
+  const rushLive = useRushLive();
 
   useEffect(() => setMeOpen(false), [pathname]);
 
   if (isLoading || !isSignedIn || !user || isFocusedRoute(pathname)) return null;
 
   const isPledge = user.role === "pledge";
-  const groups = accountGroups({ isAdmin, isOwner, isBrother, isPledge, canEditAlumni, canPledgeEd, canPledgeProgram: Boolean(user.canPledgeProgram), rush: hasFeature("rush"), points: hasFeature("points"), events: hasFeature("events"), pledgeProgram: hasFeature("pledgeProgram") });
+  const groups = accountGroups({ isAdmin, isOwner, isBrother, isPledge, canEditAlumni, canPledgeEd, canPledgeProgram: Boolean(user.canPledgeProgram), rush: hasFeature("rush") && !rushLive, points: hasFeature("points"), events: hasFeature("events"), pledgeProgram: hasFeature("pledgeProgram") });
   const meActive = meOpen || groups.flat().some((link) => isCurrentPath(pathname, link.href));
   const name = `${user.firstName} ${user.lastName}`;
 
@@ -116,7 +127,7 @@ export default function TabBar() {
       <div aria-hidden className="h-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] md:hidden" />
       <nav aria-label="Primary" className="fixed inset-x-0 bottom-0 z-40 border-t border-gold/40 bg-navy pb-safe text-paper md:hidden">
         <div className="mx-auto flex h-[var(--tabbar-h)] max-w-lg items-stretch px-1">
-          {tabsFor(isPledge).map(({ href, label, Icon }) => {
+          {tabsFor(isPledge, rushLive).map(({ href, label, Icon }) => {
             const active = !meOpen && isCurrentPath(pathname, href);
             return (
               <Link key={href} href={href} className={tabClass(active)} aria-current={active ? "page" : undefined}>

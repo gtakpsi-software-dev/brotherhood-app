@@ -6,7 +6,7 @@ const BID_COLUMNS = [COLUMNS.MID, COLUMNS.OUT];
 const VOTER_ROLES = ['brother', 'admin'];
 
 const MINUTE_MS = 60 * 1000;
-const TIMER_ACTIONS = ['start', 'pause', 'resume', 'add', 'reset'];
+const TIMER_ACTIONS = ['start', 'pause', 'resume', 'add', 'adjust', 'set', 'reset'];
 
 const MAJORITY = { num: 1, den: 2, strict: true };
 const TWO_THIRDS = { num: 2, den: 3, strict: false };
@@ -72,13 +72,15 @@ const timeLeft = (timer, now) => {
   return Math.max(0, timer.remainingMs - (now - new Date(timer.runningSince)));
 };
 
-const nextTimer = (timer, { action, minutes }, now) => {
+const nextTimer = (timer, { action, minutes, seconds }, now) => {
   const running = Boolean(timer.runningSince);
   const left = timeLeft(timer, now);
   if (action === 'start') return running || timer.paused ? null : { ...timer, runningSince: now };
   if (action === 'pause') return running ? { ...timer, remainingMs: left, runningSince: null, paused: true } : null;
   if (action === 'resume') return timer.paused ? { ...timer, runningSince: now, paused: false } : null;
   if (action === 'add') return { ...timer, remainingMs: left + minutes * MINUTE_MS, runningSince: running ? now : null };
+  if (action === 'adjust') return { ...timer, remainingMs: Math.max(0, left + seconds * 1000), runningSince: running ? now : null };
+  if (action === 'set') return running ? null : { ...timer, remainingMs: seconds * 1000 };
   return { ...timer, remainingMs: timer.durationMs, runningSince: null, paused: false };
 };
 

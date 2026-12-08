@@ -4,15 +4,13 @@ const { handle } = require('../../controllers/alumniEditController');
 const RushSeason = require('../models/RushSeason');
 const RushBallot = require('../models/RushBallot');
 const RushVote = require('../models/RushVote');
-const RushBidcomReview = require('../models/RushBidcomReview');
 const Rushee = require('../models/Rushee');
 const { httpError, parse } = require('../schemas');
-const { floor: floorSchema, rushee: rusheeSchema, ballot: ballotSchema, timer: timerSchema } = require('../voteSchemas');
+const { floor: floorSchema, rushee: rusheeSchema, ballot: ballotSchema, timer: timerSchema, headcount: headcountSchema } = require('../voteSchemas');
 const { findRushee, findByCode, loadBoard, namesFor } = require('../roster');
 const { BROTHER_FIELDS } = require('../present');
 const { sortingOf, lastRank, bumpBoard } = require('../board');
 const { rankBetween, compareRank } = require('../ranks');
-const { sectionsOf } = require('../blind');
 const { COLUMNS, QUEUE, BID_COLUMNS, MIDTERM, votingOf, tally, bidMotion, inCloudMotion, choices, timerFor, nextTimer } = require('../voting');
 const { bumpVote, promote, presentBallot, presentFloor } = require('../voteState');
 
@@ -22,7 +20,7 @@ const DRAIN_WAIT_MS = 50;
 const LOG_MAX = 200;
 const BUSY = 'Finish the current vote first.';
 const REVEALED = 'The reveal has started, so bid motions are over.';
-const TIMER_REFUSED = { start: 'The timer has already started.', pause: "The timer isn't running.", resume: "The timer isn't paused." };
+const TIMER_REFUSED = { start: 'The timer has already started.', pause: "The timer isn't running.", resume: "The timer isn't paused.", set: 'Pause the timer before typing a time.' };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const userIdOf = (req) => new mongoose.Types.ObjectId(req.user.id);
@@ -62,11 +60,11 @@ const respond = async (res, cache, seasonId, status = 200, extra = {}) => {
 const subjectFor = async (season, body) => {
   if (body.kind === 'bid') {
     const { rushee, registration } = await loadRushee(season, body.rusheeId);
-    if (!BID_COLUMNS.includes(columnOf(rushee))) throw httpError(409, 'Bid motions are for rushees in Mid cloud or Out cloud.');
+    if (![...BID_COLUMNS, COLUMNS.VOTED].includes(columnOf(rushee))) throw httpError(409, 'Bid motions are for rushees in Mid cloud, Out cloud or already voted on.');
     return { subject: { type: 'rushee', rusheeId: rushee._id }, ...bidMotion(registration) };
   }
   if (body.kind === 'inCloud') {
-    const inCloud = await Rushee.find({ seasonId: season._id, 'sort.column': COLUMNS.IN }).select('_id').lean();
+    const inCloud = await Rushee.find({ seasonId: season._id, 'sort.column': COLUMNS.IN }).sort({ rushNumber: 1, _id: 1 }).select('_id').lean();
     if (!inCloud.length) throw httpError(409, 'Nobody is in the In cloud.');
     return { subject: { type: 'group', rusheeIds: inCloud.map((r) => r._id) }, ...inCloudMotion(inCloud.length) };
   }
@@ -146,6 +144,7 @@ const createRunHandlers = (cache) => {
       data: {
         boardVersion: season.boardVersion || 0,
         columns: QUEUE.map((key) => ({ key, label: columns.find((c) => c.key === key)?.label || key, cards: cards.filter((c) => c.column === key) })),
+        voted: cards.filter((c) => c.column === COLUMNS.VOTED),
         counts: Object.fromEntries(columns.map((c) => [c.key, cards.filter((card) => card.column === c.key).length])),
         log: log.map((l) => ({
           type: l.type,
@@ -163,7 +162,7 @@ const createRunHandlers = (cache) => {
     if (season.revealStartedAt) throw httpError(409, REVEALED);
     const found = body.code ? await findByCode(season, body.code) : await findRushee(season, body.rusheeId, BROTHER_FIELDS);
     if (!found) throw httpError(404, 'Rushee not found.');
-    if (!QUEUE.includes(columnOf(found.rushee))) throw httpError(409, 'Only rushees in the In, Mid or Out cloud can go on the floor.');
+    if (![...QUEUE, COLUMNS.VOTED].includes(columnOf(found.rushee))) throw httpError(409, 'Only rushees in the In, Mid or Out cloud, or already voted on, can go on the floor.');
     const saved = await RushSeason.findOneAndUpdate(
       { _id: season._id, currentBallotId: null },
       { $set: { floorRusheeId: found.rushee._id, lastBallotId: null }, $inc: { voteVersion: 1 } },
@@ -281,15 +280,10 @@ const createRunHandlers = (cache) => {
     await respond(res, cache, req.season._id);
   });
 
-  const present = handle('Loading the presenter view', async (req, res) => {
-    const season = await RushSeason.findById(req.season._id).select('floorRusheeId bidcomSections').lean();
-    const review = season.floorRusheeId ? await RushBidcomReview.findOne({ seasonId: season._id, rusheeId: season.floorRusheeId }).select('sections').lean() : null;
-    const sections = review
-      ? sectionsOf(season)
-          .map((s) => ({ key: s.key, label: s.label, value: review.sections?.[s.key]?.value || '' }))
-          .filter((s) => s.value.trim())
-      : [];
-    res.status(200).json({ error: false, data: { floorId: season.floorRusheeId ? String(season.floorRusheeId) : null, sections } });
+  const headcount = handle('Saving the headcount', async (req, res) => {
+    const body = parse(headcountSchema, req.body);
+    await bumpVote(req.season._id, { $set: { voteHeadcount: body.headcount } });
+    await respond(res, cache, req.season._id);
   });
 
   const closeBallot = handle('Closing the vote', async (req, res) => {
@@ -310,7 +304,7 @@ const createRunHandlers = (cache) => {
     await respond(res, cache, season._id, 200, { closed: await presentBallot(season, sealed) });
   });
 
-  return { queue, setFloor, mid, skip, createBallot, openBallot, closeBallot, timer, present };
+  return { queue, setFloor, mid, skip, createBallot, openBallot, closeBallot, timer, headcount };
 };
 
 module.exports = { createRunHandlers, moveTo };

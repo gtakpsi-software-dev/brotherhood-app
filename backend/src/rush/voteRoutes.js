@@ -4,6 +4,7 @@ const { createStateCache } = require('./voteState');
 const { createVoteHandlers } = require('./controllers/voteController');
 const { createRunHandlers } = require('./controllers/runController');
 const { createRevealHandlers } = require('./controllers/revealController');
+const presenter = require('./controllers/presenterController');
 
 const createVoteRouter = () => {
   const router = express.Router();
@@ -17,10 +18,11 @@ const createVoteRouter = () => {
   router.post('/', withLive('rush.view'), vote.castVote);
 
   router.get('/queue', runner, run.queue);
-  router.get('/present', runner, run.present);
+  router.get('/present', runner, presenter.summary);
   router.post('/floor', runner, run.setFloor);
   router.post('/mid', runner, run.mid);
   router.post('/skip', runner, run.skip);
+  router.put('/headcount', runner, run.headcount);
   router.post('/ballots', runner, run.createBallot);
   router.post('/ballots/:ballotId/open', runner, run.openBallot);
   router.post('/ballots/:ballotId/timer', runner, run.timer);
@@ -28,6 +30,7 @@ const createVoteRouter = () => {
 
   router.get('/reveal', runner, reveal.reveal);
   router.post('/reveal/start', runner, reveal.startReveal);
+  router.post('/reveal/cursor', runner, reveal.moveCursor);
   router.post('/finalize', runner, reveal.finalize);
 
   return router;

@@ -1,8 +1,6 @@
-const { defaultBlindFields, defaultBidcomSections } = require('./defaults');
+const { defaultBlindFields } = require('./defaults');
 
 const blindOf = (season) => season?.blindFields ?? defaultBlindFields();
-
-const sectionsOf = (season) => (season?.bidcomSections?.length ? season.bidcomSections : defaultBidcomSections());
 
 const revealFor = (req) => req.query.names === '1' && req.permissions.has('rush.bidcom.manage');
 
@@ -19,4 +17,4 @@ const presentBlind = (season, rushee, reg, { reveal = false } = {}) => {
   };
 };
 
-module.exports = { blindOf, sectionsOf, revealFor, presentBlind };
+module.exports = { blindOf, revealFor, presentBlind };

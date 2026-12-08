@@ -113,6 +113,7 @@ test('only rush.vote.run can run the meeting', async () => {
     brother.post('/vote/ballots', { kind: 'bid', rusheeId: id(4) }),
     brother.post(`/vote/ballots/${ballot.id}/open`),
     brother.post(`/vote/ballots/${ballot.id}/timer`, { action: 'start' }),
+    brother.put('/vote/headcount', { headcount: 40 }),
     brother.get('/vote/present'),
     brother.post(`/vote/ballots/${ballot.id}/close`),
     brother.get('/vote/reveal'),
@@ -160,7 +161,28 @@ test('bid flow: floor, discussion, vote, change, close moves to Voted on and unl
   assert.equal(await RushVote.countDocuments({ voterId: { $exists: true } }), 0);
   assert.equal((await brother.post('/vote', { ballotId: ballot.id, choice: 'yes' })).status, 409);
   assert.equal((await stateOf()).myVote, null);
-  assert.equal((await admin.post('/vote/floor', { rusheeId: id(3) })).status, 409);
+  assert.equal((await admin.post('/vote/floor', { rusheeId: id(3) })).status, 200);
+});
+
+test('a re-vote replaces the earlier vote at the reveal and in the bid list', async () => {
+  const first = await openBid(3);
+  await brother.post('/vote', { ballotId: first.id, choice: 'yes' });
+  await admin.post(`/vote/ballots/${first.id}/close`);
+  assert.equal(await columnOf(3), 'VOTED_ON');
+  const queue = (await admin.get('/vote/queue')).body.data;
+  assert.deepEqual(queue.voted.map((c) => c.id), [id(3)]);
+
+  assert.equal((await admin.post('/vote/floor', { rusheeId: id(3) })).status, 200);
+  const second = await openBid(3);
+  await brother.post('/vote', { ballotId: second.id, choice: 'no' });
+  await admin.post(`/vote/ballots/${second.id}/close`);
+
+  const shown = (await admin.post('/vote/reveal/start')).body.data;
+  const forRushee = shown.results.filter((r) => r.rushee.id === id(3));
+  assert.equal(forRushee.length, 1);
+  assert.equal(forRushee[0].ballotId, second.id);
+  assert.equal(forRushee[0].passed, false);
+  assert.equal(shown.bids.some((b) => b.id === id(3)), false);
 });
 
 test('a second vote is refused when changes are off', async () => {
@@ -379,6 +401,56 @@ test('brothers never get timer fields; the runner and presenter do', async () =>
   assert.equal(runner.ballot.timer.remainingMs, 7 * 60 * 1000);
 });
 
+test('the runner sets and clears the headcount; it reaches the runner and presenter but not brothers', async () => {
+  const before = await stateOf(admin);
+  assert.equal(before.headcount, null);
+
+  const set = await admin.put('/vote/headcount', { headcount: 42 });
+  assert.equal(set.status, 200, set.body.message);
+  assert.equal(set.body.data.headcount, 42);
+  assert.ok(set.body.data.version > before.version);
+  assert.equal((await RushSeason.findById(season._id).lean()).voteHeadcount, 42);
+  const polled = (await admin.get(`/vote/state?since=${before.version}`)).body.data;
+  assert.equal(polled.unchanged, undefined);
+  assert.equal(polled.headcount, 42);
+
+  const ballot = await openBid();
+  await brother.post('/vote', { ballotId: ballot.id, choice: 'yes' });
+  const runner = await stateOf(admin);
+  assert.equal(runner.ballot.votesIn, 1);
+  assert.equal(runner.headcount, 42);
+  const lowered = await admin.put('/vote/headcount', { headcount: 41 });
+  assert.equal(lowered.status, 200, lowered.body.message);
+  assert.equal(lowered.body.data.headcount, 41);
+  assert.equal(lowered.body.data.ballot.status, 'open');
+
+  for (const res of [await brother.get('/vote/state'), await brother.get('/vote/state?since=0')]) {
+    assert.equal(res.status, 200, res.body.message);
+    assert.equal('headcount' in res.body.data, false);
+  }
+
+  const cleared = await admin.put('/vote/headcount', { headcount: null });
+  assert.equal(cleared.status, 200, cleared.body.message);
+  assert.equal(cleared.body.data.headcount, null);
+  assert.equal((await stateOf(admin)).headcount, null);
+});
+
+test('the headcount is runner-only and validated', async () => {
+  await admin.put('/vote/headcount', { headcount: 30 });
+  const version = (await stateOf(admin)).version;
+  assert.equal((await brother.put('/vote/headcount', { headcount: 5 })).status, 403);
+  assert.equal((await pledge.put('/vote/headcount', { headcount: 5 })).status, 403);
+
+  const bad = [{}, { headcount: -1 }, { headcount: 501 }, { headcount: 4.5 }, { headcount: '42' }, { headcount: 42, seasonId: String(season._id) }];
+  for (const body of bad) assert.equal((await admin.put('/vote/headcount', body)).status, 400, JSON.stringify(body));
+
+  assert.equal((await admin.put('/vote/headcount', { headcount: 0 })).status, 200);
+  assert.equal((await admin.put('/vote/headcount', { headcount: 500 })).status, 200);
+  const saved = await RushSeason.findById(season._id).lean();
+  assert.equal(saved.voteHeadcount, 500);
+  assert.equal(saved.voteVersion, version + 2);
+});
+
 test('an expired discussion stays in discussion until the runner opens it', async () => {
   const second = express();
   second.use(express.json());
@@ -457,7 +529,7 @@ test('the sorting board cannot move a rushee on the floor or under a vote', asyn
 test('the presenter gets the shared summary for the rushee on the floor', async () => {
   const empty = await admin.get('/vote/present');
   assert.equal(empty.status, 200, empty.body.message);
-  assert.deepEqual(empty.body.data, { floorId: null, sections: [] });
+  assert.deepEqual(empty.body.data, { floorId: null, stage: null, sections: [] });
   await RushBidcomReview.create({
     seasonId: season._id,
     rusheeId: rushees[3]._id,
@@ -467,6 +539,7 @@ test('the presenter gets the shared summary for the rushee on the floor', async 
   await admin.post('/vote/floor', { rusheeId: id(3) });
   const shown = (await admin.get('/vote/present')).body.data;
   assert.equal(shown.floorId, id(3));
+  assert.deepEqual(shown.stage, { key: 'open', label: 'Open nights' });
   assert.deepEqual(shown.sections, [{ key: 'summary', label: 'Summary', value: 'Strong case interview, asked good questions.' }]);
   assert.deepEqual(leaks(shown), []);
 });

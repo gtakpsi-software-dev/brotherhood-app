@@ -9,18 +9,22 @@ const { httpError, parse, flag: flagSchema, updateFlag: updateFlagSchema, namesQ
 const { rubricOf } = require('../windows');
 const { averages } = require('../ratings');
 const { loadBoard, findByCode, namesFor } = require('../roster');
-const { sortingOf } = require('../board');
-const { presentBlind, revealFor, blindOf, sectionsOf } = require('../blind');
+const { sortingOf, codeNumber } = require('../board');
+const { presentBlind, revealFor, blindOf } = require('../blind');
+const { sectionsOf, criteriaOf, BIDCOM_STAGES } = require('../sections');
+const { nightOf, groupLabel } = require('../meetingNight');
 const { streamFrom, IMAGE_TYPES } = require('./registrationController');
 const { eligibilityOf, pisForReview } = require('../pis');
+const { rushNights } = require('../nights');
+const { presentInvites, markers } = require('../invites');
 
 const DUPLICATE_KEY = 11000;
 
 const releasedNightIds = (season, permissions) =>
-  (season.nights || []).filter((n) => permissions.has('rush.release') || n.releasedToBidcomAt).map((n) => n.id);
+  rushNights(season).filter((n) => permissions.has('rush.release') || n.releasedToBidcomAt).map((n) => n.id);
 
 const presentNights = (season, visible) =>
-  (season.nights || []).map((n) => ({ id: n.id, name: n.name, released: Boolean(n.releasedToBidcomAt), visible: visible.includes(n.id) }));
+  rushNights(season).map((n) => ({ id: n.id, name: n.name, released: Boolean(n.releasedToBidcomAt), visible: visible.includes(n.id) }));
 
 const reviewStatus = (review) => {
   if (review?.placedColumn) return 'placed';
@@ -31,6 +35,15 @@ const reviewStatus = (review) => {
 const columnOf = (season, rushee) => {
   const columns = sortingOf(season).columns;
   return columns.some((c) => c.key === rushee.sort?.column) ? rushee.sort.column : columns[0].key;
+};
+
+const boardOrder = (season, rows) => {
+  const columns = sortingOf(season).columns.map((c) => c.key);
+  const position = (rushee) => columns.indexOf(columnOf(season, rushee));
+  const sorted = rows
+    .map(({ rushee }) => rushee)
+    .sort((a, b) => position(a) - position(b) || (a.sort?.rank || '').localeCompare(b.sort?.rank || '') || codeNumber(a.anonCode) - codeNumber(b.anonCode));
+  return new Map(sorted.map((r, index) => [String(r._id), index]));
 };
 
 const groupBy = (rows, key) =>
@@ -45,7 +58,7 @@ const listRushees = handle('Loading bid committee', async (req, res) => {
   const [comments, flags, reviews, eligible] = await Promise.all([
     RushComment.find({ seasonId: season._id, nightId: { $in: visible } }).select('rusheeId nightId ratings').lean(),
     RushCommentFlag.find({ seasonId: season._id, status: 'open' }).select('rusheeId commentId').lean(),
-    RushBidcomReview.find({ seasonId: season._id }).select('rusheeId sections placedColumn').lean(),
+    RushBidcomReview.find({ seasonId: season._id }).select('rusheeId sections placedColumn discussed').lean(),
     eligibilityOf(season),
   ]);
   const visibleIds = new Set(comments.map((c) => String(c._id)));
@@ -53,8 +66,11 @@ const listRushees = handle('Loading bid committee', async (req, res) => {
   const flagsByRushee = groupBy(flags.filter((f) => visibleIds.has(String(f.commentId))), 'rusheeId');
   const reviewByRushee = new Map(reviews.map((r) => [String(r.rusheeId), r]));
   const rubric = rubricOf(season);
+  const order = boardOrder(season, rows);
+  const date = nightOf(season);
   const data = rows.map(({ rushee, registration }) => {
     const mine = byRushee.get(String(rushee._id)) || [];
+    const discussed = (reviewByRushee.get(String(rushee._id))?.discussed || []).find((d) => d.date === date);
     return {
       ...presentBlind(season, rushee, registration, { reveal }),
       counts: Object.fromEntries(visible.map((id) => [id, mine.filter((c) => c.nightId === id).length])),
@@ -63,6 +79,9 @@ const listRushees = handle('Loading bid committee', async (req, res) => {
       status: reviewStatus(reviewByRushee.get(String(rushee._id))),
       column: columnOf(season, rushee),
       eligible: eligible(rushee._id),
+      invited: { pis: Boolean(rushee.invites?.pis?.invited), closedNight: Boolean(rushee.invites?.closedNight?.invited) },
+      boardIndex: order.get(String(rushee._id)),
+      discussed: discussed ? { group: discussed.group, groupLabel: groupLabel(discussed.group), at: discussed.at } : null,
     };
   });
   res.status(200).json({
@@ -72,6 +91,8 @@ const listRushees = handle('Loading bid committee', async (req, res) => {
       columns: sortingOf(season).columns.map((c) => ({ key: c.key, label: c.label })),
       revealed: reveal,
       canReveal: req.permissions.has('rush.bidcom.manage'),
+      criteria: criteriaOf(season),
+      canEditCriteria: req.permissions.has('rush.bidcom.manage'),
       rushees: data,
     },
   });
@@ -95,14 +116,15 @@ const getRushee = handle('Loading rushee', async (req, res) => {
   if (!found) throw httpError(404, 'Rushee not found.');
   const { rushee, registration } = found;
   const visible = releasedNightIds(season, req.permissions);
-  const [comments, attendance, pis, eligible] = await Promise.all([
+  const [comments, attendance, pis, eligible, published] = await Promise.all([
     RushComment.find({ rusheeId: rushee._id, nightId: { $in: visible } }).sort({ createdAt: 1 }).lean(),
     RushAttendance.find({ rusheeId: rushee._id }).select('nightId').lean(),
     pisForReview(season, rushee._id),
     eligibilityOf(season),
+    intake().Registration.findOne({ _id: rushee.intakeId }).select('invites').lean(),
   ]);
   const flags = await RushCommentFlag.find({ commentId: { $in: comments.map((c) => c._id) } }).sort({ createdAt: 1 }).lean();
-  const names = await namesFor([...comments.map((c) => c.authorId), ...flags.map((f) => f.flaggedBy)]);
+  const names = await namesFor([...comments.map((c) => c.authorId), ...flags.map((f) => f.flaggedBy), ...markers([rushee])]);
   const flagsByComment = groupBy(flags, 'commentId');
   const rubric = rubricOf(season);
   res.status(200).json({
@@ -128,9 +150,14 @@ const getRushee = handle('Loading rushee', async (req, res) => {
         editedAt: c.editedAt || null,
         flags: (flagsByComment.get(String(c._id)) || []).map((f) => presentFlag(f, names)),
       })),
-      sections: sectionsOf(season).map((s) => ({ key: s.key, label: s.label })),
+      sections: sectionsOf(season).map((s) => ({ key: s.key, label: s.label, stage: s.stage, ...(s.invite && { invite: s.invite }) })),
+      stages: BIDCOM_STAGES,
+      criteria: criteriaOf(season),
+      canEditCriteria: req.permissions.has('rush.bidcom.manage'),
       pis,
       eligible: eligible(rushee._id),
+      invites: presentInvites(season, rushee, published?.invites, names),
+      canPublishInvites: req.permissions.has('rush.bidcom.manage'),
     },
   });
 });

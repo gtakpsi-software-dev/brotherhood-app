@@ -2,48 +2,44 @@ const { handle } = require('../../controllers/alumniEditController');
 const RushSeason = require('../models/RushSeason');
 const RushBallot = require('../models/RushBallot');
 const Rushee = require('../models/Rushee');
-const { httpError } = require('../schemas');
-const { withRegistrations } = require('../roster');
-const { BROTHER_FIELDS } = require('../present');
-const { COLUMNS } = require('../voting');
+const { httpError, parse } = require('../schemas');
+const { revealCursor: cursorSchema } = require('../voteSchemas');
 const { bumpVote } = require('../voteState');
+const { STEP_KINDS, countedBallots, stepKind, cursorOf, inCloudSettled, loadReveal } = require('../reveal');
 
 const SEALED = 'Results are sealed until the reveal starts.';
 
-const person = (entry, id) =>
-  entry
-    ? { id: String(entry.rushee._id), firstName: entry.registration.firstName || '', lastName: entry.registration.lastName || '', hasPhoto: Boolean(entry.registration.photo?.fileId) }
-    : { id: String(id), firstName: 'Unknown', lastName: 'rushee', hasPhoto: false };
+const SHOW_REFUSED = {
+  noInCloud: 'Nobody is in the In cloud.',
+  inCloudOpen: 'Close the In cloud vote first.',
+  pledgeClass: 'Finish the In cloud vote first.',
+};
 
-const outcomeOf = (ballot) => (ballot.status === 'closed' && ballot.result ? Boolean(ballot.result.passed) : null);
+const showRefusal = (counted, kind) => {
+  if (kind === STEP_KINDS.IN_CLOUD) {
+    if (!counted.group && !counted.groupIds.length) return SHOW_REFUSED.noInCloud;
+    if (!inCloudSettled(counted)) return SHOW_REFUSED.inCloudOpen;
+  }
+  if (kind === STEP_KINDS.PLEDGE_CLASS && !inCloudSettled(counted)) return SHOW_REFUSED.pledgeClass;
+  return null;
+};
 
-const loadReveal = async (season) => {
-  const ballots = await RushBallot.find({ seasonId: season._id, kind: { $in: ['bid', 'inCloud'] } }).sort({ closedAt: 1, createdAt: 1 }).lean();
-  const bids = ballots.filter((b) => b.kind === 'bid' && b.status === 'closed');
-  const group = ballots.find((b) => b.kind === 'inCloud') || null;
-  const inCloudNow = group ? [] : await Rushee.find({ seasonId: season._id, 'sort.column': COLUMNS.IN }).select('_id').lean();
-  const groupIds = group ? group.subject.rusheeIds || [] : inCloudNow.map((r) => r._id);
-  const people = await withRegistrations(season, [...bids.map((b) => b.subject.rusheeId), ...groupIds], BROTHER_FIELDS);
-  const who = (id) => person(people.get(String(id)), id);
-  const results = bids.map((b) => ({ ballotId: String(b._id), rushee: who(b.subject.rusheeId), closedAt: b.closedAt, passed: outcomeOf(b) }));
-  const groupPassed = group ? outcomeOf(group) : null;
-  const members = groupIds.map(who);
-  const bidList = [
-    ...results.filter((r) => r.passed).map((r) => ({ ...r.rushee, via: 'bid' })),
-    ...(groupPassed ? members.map((m) => ({ ...m, via: 'inCloud' })) : []),
-  ];
-  return {
-    startedAt: season.revealStartedAt,
-    finalizedAt: season.votingFinalizedAt || null,
-    results,
-    inCloud: {
-      ballotId: group ? String(group._id) : null,
-      status: group ? group.status : 'none',
-      passed: groupPassed,
-      rushees: members,
-    },
-    bids: bidList,
-  };
+const cursorFilter = (saved) => (saved ? { 'reveal.step': saved.step ?? 0, 'reveal.shown': Boolean(saved.shown) } : { reveal: null });
+
+const nextCursor = (body, { step, shown, total }) => {
+  if (body.action === 'next') {
+    if (step >= total - 1) throw httpError(409, 'This is the last step.');
+    return { step: step + 1, shown: false };
+  }
+  if (body.action === 'back') {
+    if (step <= 0) throw httpError(409, 'This is the first step.');
+    return { step: step - 1, shown: false };
+  }
+  if (body.action === 'jump') {
+    if (body.step >= total) throw httpError(400, `There are only ${total} steps.`);
+    return body.step === step ? { step, shown } : { step: body.step, shown: false };
+  }
+  return { step, shown: true };
 };
 
 const createRevealHandlers = (cache) => {
@@ -61,10 +57,32 @@ const createRevealHandlers = (cache) => {
     const now = new Date();
     if (!season.revealStartedAt) {
       await RushBallot.updateMany({ seasonId: season._id, status: 'closed', revealedAt: null }, { $set: { revealedAt: now } });
-      await bumpVote(season._id, { $set: { revealStartedAt: now, floorRusheeId: null, lastBallotId: null } });
+      await bumpVote(season._id, { $set: { revealStartedAt: now, reveal: { step: 0, shown: false }, floorRusheeId: null, lastBallotId: null } });
       cache.forget(season._id);
     }
     res.status(200).json({ error: false, data: await loadReveal(await freshSeason(req)) });
+  });
+
+  const moveCursor = handle('Moving the reveal', async (req, res) => {
+    const body = parse(cursorSchema, req.body);
+    const season = await freshSeason(req);
+    if (!season.revealStartedAt) throw httpError(409, SEALED);
+    const counted = await countedBallots(season);
+    const current = cursorOf(season, counted);
+    const next = nextCursor(body, current);
+    if (body.action === 'show') {
+      if (current.shown) throw httpError(409, 'This result is already showing.');
+      const refusal = showRefusal(counted, stepKind(counted, current.step));
+      if (refusal) throw httpError(409, refusal);
+    }
+    const saved = await RushSeason.findOneAndUpdate(
+      { _id: season._id, ...cursorFilter(season.reveal) },
+      { $set: { reveal: next }, $inc: { voteVersion: 1 } },
+      { new: true }
+    ).lean();
+    if (!saved) throw httpError(409, 'The reveal just moved. Try again.');
+    cache.forget(season._id);
+    res.status(200).json({ error: false, data: await loadReveal(saved) });
   });
 
   const finalize = handle('Saving outcomes', async (req, res) => {
@@ -82,7 +100,7 @@ const createRevealHandlers = (cache) => {
     res.status(200).json({ error: false, data: await loadReveal(await freshSeason(req)) });
   });
 
-  return { reveal, startReveal, finalize };
+  return { reveal, startReveal, moveCursor, finalize };
 };
 
 module.exports = { createRevealHandlers };

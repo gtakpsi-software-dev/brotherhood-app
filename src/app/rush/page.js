@@ -160,28 +160,15 @@ function Roster({ live }) {
   );
 }
 
-const heroLink = "px-3.5! tracking-[0.08em]!";
-
 function RushHome({ live }) {
-  const { season, tonight, commentNight, can, canManage } = live;
+  const { season, tonight, commentNight, can } = live;
   const status = commentNight
     ? `Comments for ${commentNight.name} close at ${timeIn(season, commentNight.commentClosesAt)}.`
     : "Comments are closed right now.";
 
   return (
     <>
-      <Hero eyebrow={`Rush · ${season.name}`} title={tonight ? tonight.name : "Rushees"} description={status} width="max-w-5xl">
-        <div className="flex w-full flex-wrap gap-2">
-          <Button href="/rush/me" size="sm" variant="light" className={heroLink}>My comments</Button>
-          <Button href="/rush/pis" size="sm" variant="light" className={heroLink}>PIS</Button>
-          {can("rush.checkin") && <Button href="/rush/checkin" size="sm" variant="light" className={heroLink}>Check-in</Button>}
-          {can("rush.bidcom") && <Button href="/rush/bidcom" size="sm" variant="light" className={heroLink}>Bid committee</Button>}
-          {can("rush.sorting.view") && <Button href="/rush/sorting" size="sm" variant="light" className={heroLink}>Sorting</Button>}
-          <Button href="/rush/vote" size="sm" variant="light" className={heroLink}>Vote</Button>
-          {can("rush.vote.run") && <Button href="/rush/vote/run" size="sm" variant="light" className={heroLink}>Run vote</Button>}
-          {(canManage || ["rush.pis.manage", "rush.pii", "rush.release", "rush.bidcom.manage"].some(can)) && <Button href="/rush/admin" size="sm" variant="light" className={heroLink}>Admin</Button>}
-        </div>
-      </Hero>
+      <Hero eyebrow={`Rush · ${season.name}`} title={tonight ? tonight.name : "Rushees"} description={status} width="max-w-5xl" />
       {can("rush.comment") && (
         <div className="mx-auto w-full max-w-5xl px-4 pt-4 sm:px-8">
           <FlagBanner season={season} />

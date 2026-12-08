@@ -4,7 +4,7 @@ Shared by three codebases: `rush-public/` (rushee API), `rush-web/` (rushee site
 
 ## Intake database
 
-Database name from `RUSH_DB_NAME`, default `rush_public`. rush-public reads and writes all of it. brothers-api reaches it with `mongoose.connection.useDb(RUSH_DB_NAME, { useCache: true })`, writes `season` and `pisslots`, reads `registrations` and photos, writes only `registrations.pisAssigned` and `registrations.pisReopenedAt`, and deletes everything at season close.
+Database name from `RUSH_DB_NAME`, default `rush_public`. rush-public reads and writes all of it. brothers-api reaches it with `mongoose.connection.useDb(RUSH_DB_NAME, { useCache: true })`, writes `season` and `pisslots`, reads `registrations` and photos, writes only `registrations.pisAssigned`, `registrations.pisReopenedAt` and `registrations.invites`, and deletes everything at season close.
 
 ### `season` (single document, `_id: 'current'`; absent = no rush open)
 
@@ -17,14 +17,14 @@ Database name from `RUSH_DB_NAME`, default `rush_public`. rush-public reads and 
   timezone: 'America/New_York',
   registrationOpensAt: Date,
   registrationClosesAt: Date,
-  nights: [{ id: String, name: String, startsAt: Date, endsAt: Date, location: String, details: String }],
+  nights: [{ id: String, kind: 'open' | 'event', name: String, startsAt: Date, endsAt: Date, location: String, details: String }],
   form: {
     majors: [String],            // UI adds "Other" with free text
     classYears: [String],
     pronouns: [String],
     exposure: [String]
   },
-  pis: {
+  pis: {                         // never served by GET /v1/season; PIS invitees get it in invites.pis
     intro: String,
     locationText: String,
     rescheduleCutoffHours: Number,   // slots starting sooner than this can't be added to availability
@@ -36,6 +36,8 @@ Database name from `RUSH_DB_NAME`, default `rush_public`. rush-public reads and 
   publishedAt: Date
 }
 ```
+
+Night kinds: `open` is a rush night, `event` is a pre-rush event (cookie decorating, tabling). Closed nights are invite only and are **never** written here; invited rushees get theirs in `registrations.invites.closedNight`. For a doc published before kinds existed, rush-public treats a night with no `kind` as `open` unless its name contains "closed", and drops it in that case.
 
 ### `pisslots`
 
@@ -63,12 +65,18 @@ Indexes: `{ seasonId: 1, startsAt: 1 }` unique. `fallback` slots are hidden unti
   pis: { availability: [ObjectId], flexWindow: Boolean, updatedAt: Date } | null,   // written by rush-public
   pisAssigned: { startsAt: Date, endsAt: Date, locationText: String, publishedAt: Date } | null,   // written only by brothers-api
   pisReopenedAt: Date | null,    // written only by brothers-api: a PIS manager let this rushee change availability again
+  invites: {                     // written only by brothers-api; absent until a published invite exists
+    pis: { publishedAt: Date },                                         // absent = no PIS invite
+    closedNight: { publishedAt: Date, name: String, startsAt: Date, endsAt: Date, location: String, details: String }   // absent = no closed night invite
+  },
   checkinToken: String,          // 22-char base64url of 16 random bytes
   createdAt: Date,
   updatedAt: Date
 }
 ```
 Indexes: `{ seasonId: 1, email: 1 }` unique, `{ checkinToken: 1 }` unique, `{ updatedAt: 1 }`.
+
+Invites: bid committee marks rushees on the brother side (with an optional reason that stays in resume_db), and a bid committee chair or admin publishes each stage separately. Publishing a stage sets `invites.<stage>` on newly invited registrations, rewrites `invites.closedNight` when the closed night's details changed, `$unset`s it for un-invited ones, and removes `invites` entirely once both are gone. Registrations whose invite didn't change are not written. `closedNight` is a snapshot of the season's closed night (the earliest night of kind `closed`) at publish time.
 
 ### Photos
 
@@ -85,7 +93,7 @@ Base path `/v1`. JSON. Errors are `{ error: true, message }` with a human senten
 | Method and path | Auth | Request | Response |
 |---|---|---|---|
 | `GET /health` | none | | `ok` |
-| `GET /v1/season` | none | | `{ season: <season minus seasonId> or null, emailDomains: [String], now }` |
+| `GET /v1/season` | none | | `{ season: <season minus seasonId and pis> or null, emailDomains: [String], now }`; `nights` holds only kinds `open` and `event` |
 | `POST /v1/auth/code` | none | `{ email }` | 400 if the address isn't on an allowed domain (production: `gatech.edu`); otherwise `202 { ok: true }` whether or not anything was sent |
 | `POST /v1/auth/verify` | none | `{ email, code }` | `{ token, registered: Boolean }` |
 | `GET /v1/me` | rushee | | `{ email, registration: <registration view> or null }` |
@@ -93,17 +101,25 @@ Base path `/v1`. JSON. Errors are `{ error: true, message }` with a human senten
 | `PATCH /v1/me` | rushee | any subset of profile fields | `{ registration }`; 403 after `registrationClosesAt` or when status is closed |
 | `PUT /v1/me/photo` | rushee | multipart field `photo` | `{ registration }` |
 | `GET /v1/me/photo` | rushee | | image bytes, `Cache-Control: private, no-store` |
-| `GET /v1/pis/slots` | rushee | | `{ slots: [{ id, startsAt, endsAt, available, fallback }] }` (no counts; `available` = not closed and starts after now + cutoff) |
-| `PUT /v1/me/pis/availability` | rushee, registered | `{ slotIds: [String], flexWindow }` | `{ registration }`; 400 if a slot is unknown, from another season, closed or inside the cutoff; 403 when availability is locked |
+| `GET /v1/pis/slots` | rushee with a PIS invite | | `{ slots: [{ id, startsAt, endsAt, available, fallback }] }` (no counts; `available` = not closed and starts after now + cutoff); 403 without a PIS invite |
+| `PUT /v1/me/pis/availability` | rushee, registered, PIS invite | `{ slotIds: [String], flexWindow }` | `{ registration }`; 400 if a slot is unknown, from another season, closed or inside the cutoff; 403 without a PIS invite or when availability is locked |
 | `DELETE /v1/me` | rushee | | `{ ok: true }` (registration, photo and availability erased) |
 
 Profile fields: `firstName, lastName, pronouns, phone, housing, major, classYear, exposure`.
 
 Registration view (what `/me` returns): every registration field except `_id`, `seasonId`, `photo.fileId`, `pisReopenedAt`; plus `hasPhoto: Boolean` and `pisEditable: Boolean`. `pis.availability` is a list of slot id strings. `checkinToken` is included so the site can draw the QR.
 
+Without a PIS invite, `pis` and `pisAssigned` are null and `pisEditable` is false, whatever is stored. The `invites` key is present only when at least one invite is published, so an uninvited rushee's view looks the same as everyone's did before invites went out:
+```
+invites: {
+  pis: { publishedAt, intro, locationText, rescheduleCutoffHours, flexWindowMinutes, availabilityClosesAt },   // only with a PIS invite; settings come from season.pis
+  closedNight: { publishedAt, name, startsAt, endsAt, location, details }                                     // only with a closed night invite
+}
+```
+
 Availability rules:
 - `slotIds` holds 0 to 100 ids and `flexWindow` is required; an empty list clears availability (`pis` becomes null). Every id must be a slot of the current season that is not closed and starts after now + `rescheduleCutoffHours`. `fallback` slots are allowed.
-- `pisEditable` is true when the season is open and either a PIS manager reopened the rushee (`pisReopenedAt` set and no `pisAssigned`), or the rushee has no `pisAssigned` and `availabilityClosesAt` is null or still ahead. Otherwise `PUT /v1/me/pis/availability` is 403. The write is conditional on `pisAssigned` and `pisReopenedAt` being unchanged since the read; if a publish or reopen lands in between it is 409.
+- `pisEditable` is true when the season is open, the rushee has a PIS invite, and either a PIS manager reopened the rushee (`pisReopenedAt` set and no `pisAssigned`), or the rushee has no `pisAssigned` and `availabilityClosesAt` is null or still ahead. Otherwise `PUT /v1/me/pis/availability` is 403. The write is conditional on the PIS invite still existing and `pisAssigned` and `pisReopenedAt` being unchanged since the read; if a publish or reopen lands in between it is 409.
 - `pisAssigned` is the time the PIS manager published. Reopening clears it; the next publish sets it again, which locks availability.
 
 Rules:
@@ -115,7 +131,7 @@ Rules:
 
 ## QR check-in
 
-`rush-web` draws a QR for `${NEXT_PUBLIC_CHECKIN_BASE}${checkinToken}`, where the base is `https://brothers.gtakpsi.org/rush/checkin/`. The token means nothing without a brother session.
+`rush-web` draws a QR for `${NEXT_PUBLIC_CHECKIN_BASE}${checkinToken}`, where the base is `https://brothers.gtakpsi.org/rush/checkin/`. The token means nothing without a brother session. At a closed night, the brother side warns (`notInvited: true`) when the rushee has no published closed night invite, but still allows the check-in. Events (kind `event`) have no check-in.
 
 ## Default form lists (seeded into new seasons by the brother side)
 

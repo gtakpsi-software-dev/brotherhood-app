@@ -17,10 +17,12 @@ const forgetLive = () => {
   cached = null;
 };
 
-const noteBoardVersion = (seasonId, boardVersion) => {
+const noteVersion = (seasonId, field, value) => {
   if (cached?.season && String(cached.season._id) === String(seasonId)) {
-    cached = { ...cached, season: { ...cached.season, boardVersion: Math.max(boardVersion, cached.season.boardVersion || 0) } };
+    cached = { ...cached, season: { ...cached.season, [field]: Math.max(value, cached.season[field] || 0) } };
   }
 };
 
-module.exports = { liveSeason, cachedLiveSeason, forgetLive, noteBoardVersion };
+const noteBoardVersion = (seasonId, boardVersion) => noteVersion(seasonId, 'boardVersion', boardVersion);
+
+module.exports = { liveSeason, cachedLiveSeason, forgetLive, noteVersion, noteBoardVersion };

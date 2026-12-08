@@ -1,3 +1,5 @@
+const { standbyTonight } = require('./meetingNight');
+
 const RUSH_PERMISSIONS = [
   { key: 'rush.view', label: 'See rushees: the roster, rushee pages and your own comments.', default: 'brother' },
   { key: 'rush.comment', label: 'Comment on and rate rushees during the comment window.', default: 'brother' },
@@ -5,7 +7,7 @@ const RUSH_PERMISSIONS = [
   { key: 'rush.manage', label: 'Season settings, nights, the rushee form, publishing and closing.' },
   { key: 'rush.pis.manage', label: 'PIS slots, questions and interviewer assignments.' },
   { key: 'rush.release', label: 'Release or unrelease a night\'s comments to bid committee.' },
-  { key: 'rush.bidcom.manage', label: 'Choose the season\'s bid committee and confirm placements.' },
+  { key: 'rush.bidcom.manage', label: 'Choose the season\'s bid committee, set up meeting rooms and confirm placements.' },
   { key: 'rush.bidcom', label: 'The bid committee workspace: comments, flags, summaries and placement votes.', season: true },
   { key: 'rush.sorting.edit', label: 'Move cards and edit tags and notes on the sorting board.', season: true },
   { key: 'rush.sorting.view', label: 'See the sorting board.', season: true },
@@ -24,7 +26,7 @@ const isAdmin = (user) => user.role === 'admin';
 const granted = (user, permission) => isAdmin(user) || Boolean(user.permissions?.has(permission));
 
 const onBidCommittee = (user, season) =>
-  season?.status !== 'closed' && Boolean(season?.bidCommittee?.some((id) => String(id) === String(user.id)));
+  season?.status !== 'closed' && (Boolean(season?.bidCommittee?.some((id) => String(id) === String(user.id))) || standbyTonight(season, user.id));
 
 const rushPermissions = (user, season) => {
   const permissions = new Set();

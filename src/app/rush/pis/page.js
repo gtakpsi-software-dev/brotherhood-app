@@ -70,10 +70,7 @@ function Pis({ live }) {
   return (
     <>
       <Hero eyebrow={`Rush · ${season.name}`} title="PIS" description="Your interviews, and the times you can interview." width="max-w-3xl">
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          <Button href="/rush" size="sm" variant="light">Rush</Button>
-          {canManage && <Button href="/rush/admin?tab=pis" size="sm" variant="light">Schedule board</Button>}
-        </div>
+        {canManage && <Button href="/rush/admin?tab=pis" size="sm" variant="light">Schedule board</Button>}
       </Hero>
       <div className="mx-auto w-full max-w-3xl flex-1 space-y-8 px-4 py-5 sm:px-8 sm:py-8">
         <section className="space-y-3">

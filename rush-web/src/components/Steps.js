@@ -1,4 +1,4 @@
-const STEPS = ["Your info", "Photo", "Interview"];
+const STEPS = ["Your info", "Photo"];
 
 export default function Steps({ current }) {
   return (

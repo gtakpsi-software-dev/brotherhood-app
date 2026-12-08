@@ -4,6 +4,7 @@ const { intake } = require('../intake');
 const { httpError, parse, checkin: checkinSchema, searchQuery, SEARCH_MIN } = require('../schemas');
 const { presentRushee, presentAttendance, BROTHER_FIELDS } = require('../present');
 const { checkinNight } = require('../windows');
+const { nightKind, isRushNight } = require('../nights');
 const { syncRoster, nameFilter, registrationsFor, findRushee, withRegistrations, namesFor } = require('../roster');
 
 const DUPLICATE_KEY = 11000;
@@ -11,6 +12,9 @@ const TOKEN = /^[A-Za-z0-9_-]{22}$/;
 const SEARCH_LIMIT = 10;
 const RECENT_LIMIT = 25;
 const UNKNOWN_TOKEN = "This QR code isn't for this rush.";
+const CHECKIN_FIELDS = `${BROTHER_FIELDS} invites.closedNight.publishedAt`;
+
+const notInvited = (night, registration) => Boolean(night && nightKind(night) === 'closed' && !registration.invites?.closedNight);
 
 const presentNight = (night) => (night ? { id: night.id, name: night.name, startsAt: night.startsAt, endsAt: night.endsAt } : null);
 
@@ -26,7 +30,7 @@ const byToken = handle('Loading rushee', async (req, res) => {
   if (!TOKEN.test(req.params.token)) throw httpError(404, UNKNOWN_TOKEN);
   const registration = await intake()
     .Registration.findOne({ checkinToken: req.params.token, seasonId: String(season._id) })
-    .select(BROTHER_FIELDS)
+    .select(CHECKIN_FIELDS)
     .lean();
   if (!registration) throw httpError(404, UNKNOWN_TOKEN);
   const rushee = (await syncRoster(season, [registration])).get(String(registration._id));
@@ -39,6 +43,7 @@ const byToken = handle('Loading rushee', async (req, res) => {
       rushee: presentRushee(registration, rushee),
       night: presentNight(night),
       checkedIn: attendance.get(String(rushee._id)) || null,
+      notInvited: notInvited(night, registration),
     },
   });
 });
@@ -49,7 +54,7 @@ const search = handle('Searching rushees', async (req, res) => {
   const season = req.season;
   const registrations = await registrationsFor(season, {
     filter: nameFilter(q),
-    select: BROTHER_FIELDS,
+    select: CHECKIN_FIELDS,
     limit: SEARCH_LIMIT,
     sort: { firstName: 1, lastName: 1 },
   });
@@ -60,7 +65,7 @@ const search = handle('Searching rushees', async (req, res) => {
     .filter((reg) => rushees.has(String(reg._id)))
     .map((reg) => {
       const rushee = rushees.get(String(reg._id));
-      return { ...presentRushee(reg, rushee), checkedIn: attendance.get(String(rushee._id)) || null };
+      return { ...presentRushee(reg, rushee), checkedIn: attendance.get(String(rushee._id)) || null, notInvited: notInvited(night, reg) };
     });
   res.status(200).json({ error: false, data: { night: presentNight(night), results: data } });
 });
@@ -73,6 +78,7 @@ const pickNight = (req, nightId) => {
   }
   const night = (req.season.nights || []).find((n) => n.id === nightId);
   if (!night) throw httpError(404, 'Night not found.');
+  if (!isRushNight(night)) throw httpError(400, "Events don't have check-in.");
   if (night.id !== current?.id && !req.permissions.has('rush.manage')) {
     throw httpError(403, 'Only admins can check in for another night.');
   }
@@ -83,7 +89,7 @@ const checkIn = handle('Checking in', async (req, res) => {
   const body = parse(checkinSchema, req.body);
   const season = req.season;
   const night = pickNight(req, body.nightId);
-  const found = await findRushee(season, body.rusheeId, BROTHER_FIELDS);
+  const found = await findRushee(season, body.rusheeId, CHECKIN_FIELDS);
   if (!found) throw httpError(404, 'Rushee not found.');
   const { rushee, registration } = found;
   let row;
@@ -111,6 +117,7 @@ const checkIn = handle('Checking in', async (req, res) => {
       night: presentNight(night),
       rushee: presentRushee(registration, rushee),
       checkedIn: presentAttendance(row, names),
+      notInvited: notInvited(night, registration),
     },
   });
 });

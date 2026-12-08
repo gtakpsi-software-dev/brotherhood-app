@@ -11,6 +11,12 @@ export const clock = (ms) => {
 export const timerLeft = (timer, now) =>
   timer.runningSince ? Math.max(0, timer.remainingMs - (now - new Date(timer.runningSince).getTime())) : timer.remainingMs;
 
+export const hasHeadcount = (headcount) => Number.isInteger(headcount) && headcount > 0;
+
+export const votesLabel = (votesIn, headcount) => (hasHeadcount(headcount) ? `of ${headcount} voted` : `${votesIn === 1 ? "vote" : "votes"} in`);
+
+export const everyoneVoted = (votesIn, headcount) => hasHeadcount(headcount) && votesIn >= headcount;
+
 export const choiceLabel = (ballot, key) => ballot?.choices.find((c) => c.key === key)?.label || "";
 
 export const COLUMN_LABEL = { IN_CLOUD: "In cloud", MID_CLOUD: "Mid cloud", OUT_CLOUD: "Out cloud", VOTED_ON: "Voted on" };

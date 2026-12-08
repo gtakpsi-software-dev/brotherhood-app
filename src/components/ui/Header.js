@@ -5,7 +5,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDownIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { useAuth } from "@/lib/AuthContext";
-import { MAIN_LINKS, accountGroups } from "@/lib/navigation";
+import { accountGroups, mainLinks } from "@/lib/navigation";
+import useRushLive from "@/components/rush/useRushLive";
 import Avatar from "./Avatar";
 
 const navText = "font-display text-sm uppercase tracking-[0.18em] transition-colors";
@@ -87,7 +88,8 @@ export default function Header() {
   const router = useRouter();
   const { user, isLoading: loading, isSignedIn: signedIn, isBrother, isAdmin, isOwner, canEditAlumni, canPledgeEd, hasFeature, signOut } = useAuth();
 
-  const groups = accountGroups({ familyTree: hasFeature("familyTree"), rush: hasFeature("rush"), points: hasFeature("points"), events: hasFeature("events"), pledgeProgram: hasFeature("pledgeProgram"), isAdmin, isOwner, isBrother, isPledge: user?.role === "pledge", canEditAlumni, canPledgeEd, canPledgeProgram: Boolean(user?.canPledgeProgram) });
+  const rushLive = useRushLive();
+  const groups = accountGroups({ familyTree: hasFeature("familyTree"), rush: hasFeature("rush") && !rushLive, points: hasFeature("points"), events: hasFeature("events"), pledgeProgram: hasFeature("pledgeProgram"), isAdmin, isOwner, isBrother, isPledge: user?.role === "pledge", canEditAlumni, canPledgeEd, canPledgeProgram: Boolean(user?.canPledgeProgram) });
   const isPublicForm = pathname.startsWith("/alumni-update");
   const inOneOnOneForm = /^\/one-on-ones\/[^/]+$/.test(pathname);
 
@@ -170,8 +172,8 @@ export default function Header() {
           {brand}
         </Link>
 
-        <div className={`hidden items-center gap-10 ${onAuthPage && !signedIn ? "" : "md:flex"}`}>
-          {MAIN_LINKS.map((link) => (
+        <div className={`hidden items-center gap-6 lg:gap-10 ${onAuthPage && !signedIn ? "" : "md:flex"}`}>
+          {mainLinks(rushLive).map((link) => (
             <Link key={link.href} href={link.href} className={linkClass(link.href)} aria-current={isCurrent(link.href) ? "page" : undefined}>
               {link.label}
             </Link>

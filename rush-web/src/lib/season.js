@@ -19,3 +19,9 @@ export function phoneDigits(value) {
   const digits = String(value || "").replace(/\D/g, "");
   return digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
 }
+
+export const withInvitePis = (season, registration) => (season ? { ...season, pis: registration?.invites?.pis || null } : season);
+
+export const invitedToInterview = (registration) => Boolean(registration?.invites?.pis);
+
+export const nightEnd = (night) => new Date(night.endsAt || night.startsAt).getTime();

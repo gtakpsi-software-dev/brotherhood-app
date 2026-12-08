@@ -56,10 +56,24 @@ export default function RunQueue({ queue, floorId, nextId, passed, locked, onPic
           )}
         </section>
       ))}
-      <p className="px-1 text-sm text-muted">
-        Voted on: {queue.counts.VOTED_ON || 0}
-        {queue.counts.UNSORTED ? ` · Still unsorted: ${queue.counts.UNSORTED} (not in the queue)` : ""}
-      </p>
+      {queue.voted?.length ? (
+        <details className="group rounded-[18px] border border-line px-3 py-2">
+          <summary className="cursor-pointer list-none px-1 py-1 text-sm text-muted">
+            Voted on: {queue.voted.length} <span className="text-navy underline-offset-2 group-open:hidden">· show to vote again</span>
+          </summary>
+          <p className="px-1 pb-2 pt-1 text-xs text-muted">If a vote went wrong, put the rushee back on the floor and run it again. Only the newest vote counts at the reveal.</p>
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            {queue.voted.map((card) => (
+              <li key={card.id}>
+                <QueueCard card={card} onFloor={card.id === floorId} current={false} done={false} disabled={locked && card.id !== floorId} onPick={onPick} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : (
+        <p className="px-1 text-sm text-muted">Voted on: 0</p>
+      )}
+      {queue.counts.UNSORTED ? <p className="px-1 text-sm text-muted">Still unsorted: {queue.counts.UNSORTED} (not in the queue)</p> : null}
     </div>
   );
 }
