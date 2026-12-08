@@ -5,7 +5,10 @@ const RushBidcomReview = require('../models/RushBidcomReview');
 const { httpError, parse, sectionSave, placement: placementSchema, confirmPlacement: confirmSchema, sinceQuery, anonCode } = require('../schemas');
 const { namesFor } = require('../roster');
 const { sortingOf, lastRank, bumpBoard } = require('../board');
-const { sectionsOf } = require('../blind');
+const { sectionsOf, reviewSections, writable, currentStage, BIDCOM_STAGES } = require('../sections');
+const { presentInvites, markers } = require('../invites');
+const { intake } = require('../intake');
+const { nightOf, groupLabel } = require('../meetingNight');
 const { rankBetween } = require('../ranks');
 const { voteLock } = require('../voteState');
 
@@ -21,24 +24,22 @@ const codeOf = (req) => {
 };
 
 const sectionOf = (req) => {
-  const section = sectionsOf(req.season).find((s) => s.key === req.params.section);
-  if (!section) throw httpError(404, 'Unknown summary section.');
-  return section;
+  const section = writable(req.season, req.params.section);
+  if (section) return section;
+  if (sectionsOf(req.season).some((s) => s.key === req.params.section)) throw httpError(400, 'Use the invite switch for this section.');
+  throw httpError(404, 'Unknown summary section.');
 };
 
 const columnsOf = (season) => sortingOf(season).columns;
 
-const reviewFor = async (req) => {
-  const code = codeOf(req);
-  const filter = { seasonId: req.season._id, anonCode: code };
+const reviewForRushee = async (season, rushee) => {
+  const filter = { seasonId: season._id, rusheeId: rushee._id };
   const existing = await RushBidcomReview.findOne(filter).lean();
   if (existing) return existing;
-  const rushee = await Rushee.findOne(filter).select('_id').lean();
-  if (!rushee) throw httpError(404, 'Rushee not found.');
   try {
     return await RushBidcomReview.findOneAndUpdate(
-      { seasonId: req.season._id, rusheeId: rushee._id },
-      { $setOnInsert: { anonCode: code, rev: 0, sections: {}, leases: {}, placementVotes: {} } },
+      filter,
+      { $setOnInsert: { anonCode: rushee.anonCode, rev: 0, sections: {}, leases: {}, placementVotes: {} } },
       { upsert: true, new: true }
     ).lean();
   } catch (error) {
@@ -47,31 +48,83 @@ const reviewFor = async (req) => {
   }
 };
 
+const reviewByCode = async (season, code) => {
+  const existing = await RushBidcomReview.findOne({ seasonId: season._id, anonCode: code }).lean();
+  if (existing) return existing;
+  const rushee = await Rushee.findOne({ seasonId: season._id, anonCode: code }).select('_id anonCode').lean();
+  if (!rushee) throw httpError(404, 'Rushee not found.');
+  return reviewForRushee(season, rushee);
+};
+
+const reviewFor = (req) => reviewByCode(req.season, codeOf(req));
+
+const invitesFor = async (season, rusheeId) => {
+  const rushee = await Rushee.findOne({ _id: rusheeId, seasonId: season._id }).select('intakeId invites').lean();
+  if (!rushee) return null;
+  const published = await intake().Registration.findOne({ _id: rushee.intakeId }).select('invites').lean();
+  return { rushee, published: published?.invites };
+};
+
+const presentDiscussed = (entry, person, date) => ({
+  date: entry.date,
+  tonight: entry.date === date,
+  group: entry.group,
+  groupLabel: groupLabel(entry.group),
+  by: person(entry.by),
+  at: entry.at,
+});
+
 const activeLease = (lease, now) => (lease?.userId && new Date(lease.until) > now ? lease : null);
 
 const presentReview = async (review, season, userId) => {
   const now = new Date();
-  const sections = sectionsOf(season);
+  const sections = reviewSections(season, review);
   const leases = sections.map((s) => activeLease(review.leases?.[s.key], now));
   const votes = Object.entries(review.placementVotes || {}).filter(([, column]) => column);
+  const [invites, stage] = await Promise.all([invitesFor(season, review.rusheeId), currentStage(season, now)]);
+  const discussed = review.discussed || [];
   const names = await namesFor([
     ...sections.map((s) => review.sections?.[s.key]?.updatedBy).filter(Boolean),
     ...leases.filter(Boolean).map((l) => l.userId),
     ...votes.map(([id]) => id),
     ...(review.placedBy ? [review.placedBy] : []),
+    ...(invites ? markers([invites.rushee]) : []),
+    ...discussed.map((d) => d.by).filter(Boolean),
   ]);
+  const date = nightOf(season, now);
   const person = (id) => (id ? { id: String(id), name: names.get(String(id)) || 'A brother' } : null);
   const tally = Object.fromEntries(columnsOf(season).map((c) => [c.key, votes.filter(([, column]) => column === c.key).length]));
   return {
     code: review.anonCode,
     rev: review.rev || 0,
     now,
+    stages: BIDCOM_STAGES,
+    currentStage: stage,
+    invites: invites ? presentInvites(season, invites.rushee, invites.published, names) : null,
+    discussed: discussed.map((d) => presentDiscussed(d, person, date)),
+    quickResults: (review.quickResults || []).map((r) => ({
+      id: String(r.voteId),
+      date: r.date,
+      stage: r.stage,
+      group: r.group,
+      groupLabel: groupLabel(r.group),
+      kind: r.kind,
+      question: r.question,
+      counts: r.counts || {},
+      cast: r.cast || 0,
+      outcome: r.outcome || null,
+      text: r.text,
+      at: r.at,
+    })),
     sections: sections.map((s, index) => {
       const saved = review.sections?.[s.key] || {};
       const lease = leases[index];
       return {
         key: s.key,
         label: s.label,
+        stage: s.stage,
+        ...(s.invite && { invite: s.invite }),
+        ...(s.retired && { retired: true }),
         value: saved.value || '',
         rev: saved.rev || 0,
         updatedBy: person(saved.updatedBy),
@@ -205,4 +258,4 @@ const confirmPlacement = handle('Confirming placement', async (req, res) => {
   return send(res, 200, saved, req);
 });
 
-module.exports = { getReview, takeLease, dropLease, saveSection, votePlacement, confirmPlacement, LEASE_MS };
+module.exports = { getReview, takeLease, dropLease, saveSection, votePlacement, confirmPlacement, reviewForRushee, reviewByCode, presentReview, LEASE_MS };

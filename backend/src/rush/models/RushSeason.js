@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
-const { BLINDABLE, TAG_COLORS, defaultForm, defaultRubric, defaultBlindFields, defaultBidcomSections, defaultSorting, defaultVoting } = require('../defaults');
+const { NIGHT_KINDS } = require('../nights');
+const { BLINDABLE, TAG_COLORS, BIDCOM_STAGES, defaultForm, defaultRubric, defaultBlindFields, defaultBidcomSections, defaultBidcomCriteria, defaultSorting, defaultVoting } = require('../defaults');
 
 const TERMS = ['Spring', 'Fall'];
 const STATUSES = ['draft', 'live', 'closed'];
@@ -17,6 +18,7 @@ const nightSchema = new mongoose.Schema(
     commentClosesAt: { type: Date, default: null },
     releasedToBidcomAt: { type: Date, default: null },
     isOpenNight: { type: Boolean, default: undefined },
+    kind: { type: String, enum: NIGHT_KINDS, default: undefined },
   },
   { _id: false }
 );
@@ -64,6 +66,37 @@ const pisSchema = new mongoose.Schema(
 
 const labelled = (extra = {}) =>
   new mongoose.Schema({ key: { type: String, required: true }, label: { type: String, required: true, trim: true }, ...extra }, { _id: false });
+
+const STAGE_KEYS = BIDCOM_STAGES.map((s) => s.key);
+
+const sectionSchema = labelled({
+  stage: { type: String, enum: STAGE_KEYS, default: undefined },
+  invite: { type: String, enum: ['pis', 'closedNight'], default: undefined },
+});
+
+const criterionSchema = labelled({ points: { type: [String], default: [] } });
+
+const meetingGroupSchema = new mongoose.Schema(
+  {
+    n: { type: Number, enum: [1, 2], required: true },
+    room: { type: String, trim: true, default: '' },
+    leadId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    memberIds: { type: [mongoose.Schema.Types.ObjectId], default: [] },
+    standbyIds: { type: [mongoose.Schema.Types.ObjectId], default: [] },
+  },
+  { _id: false }
+);
+
+const meetingSchema = new mongoose.Schema(
+  {
+    date: { type: String, required: true },
+    stage: { type: String, enum: STAGE_KEYS, required: true },
+    groups: { type: [meetingGroupSchema], default: [] },
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    updatedAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
 
 const sortingSchema = new mongoose.Schema(
   {
@@ -117,20 +150,32 @@ const rushSeasonSchema = new mongoose.Schema(
     commentVisibility: { type: String, enum: VISIBILITIES, default: 'afterOwn' },
     bidCommittee: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     blindFields: { type: [{ type: String, enum: BLINDABLE }], default: defaultBlindFields },
-    bidcomSections: { type: [labelled()], default: defaultBidcomSections },
+    bidcomSections: { type: [sectionSchema], default: defaultBidcomSections },
+    bidcomCriteria: { type: [criterionSchema], default: defaultBidcomCriteria },
+    bidcomNights: { type: [meetingSchema], default: undefined },
+    bidcomVersion: { type: Number, default: 0 },
     sorting: { type: sortingSchema, default: defaultSorting },
     boardVersion: { type: Number, default: 0 },
     voting: { type: votingSchema, default: defaultVoting },
     voteVersion: { type: Number, default: 0 },
+    voteHeadcount: { type: Number, min: 0, max: 500, default: null },
     currentBallotId: { type: mongoose.Schema.Types.ObjectId, ref: 'RushBallot', default: null },
     lastBallotId: { type: mongoose.Schema.Types.ObjectId, ref: 'RushBallot', default: null },
     floorRusheeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Rushee', default: null },
     voteLog: { type: [voteLogSchema], default: undefined },
     revealStartedAt: { type: Date, default: null },
+    reveal: {
+      type: new mongoose.Schema({ step: { type: Number, min: 0, default: 0 }, shown: { type: Boolean, default: false } }, { _id: false }),
+      default: () => ({}),
+    },
     votingFinalizedAt: { type: Date, default: null },
     rusheeCount: { type: Number, default: 0 },
     publishedVersion: { type: Number, default: 0 },
     publishedAt: { type: Date, default: null },
+    invitesPublishedAt: {
+      type: new mongoose.Schema({ pis: { type: Date, default: null }, closedNight: { type: Date, default: null } }, { _id: false }),
+      default: () => ({}),
+    },
     editedAt: { type: Date, default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   },

@@ -11,6 +11,8 @@ export default function SummarySection({ code, section, now, onReview }) {
       section={section}
       now={now}
       onDoc={onReview}
+      rows={2}
+      autoGrow
       pick={(review) => review.sections?.find((s) => s.key === section.key)}
       api={{
         take: () => rushAPI.takeLease(code, section.key),

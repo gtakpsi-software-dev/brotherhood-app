@@ -5,6 +5,7 @@ import { rushAPI } from "@/lib/api";
 import { errorMessage } from "@/lib/feedbackFormat";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Hero from "@/components/feedback/Hero";
+import Headcount from "@/components/rush/Headcount";
 import LiveGate from "@/components/rush/LiveGate";
 import RunFloor from "@/components/rush/RunFloor";
 import RunQueue from "@/components/rush/RunQueue";
@@ -128,8 +129,9 @@ function Runner({ live }) {
           <Spinner />
         ) : (
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
-            <div className="lg:sticky lg:top-[calc(var(--header-h)+1.25rem)] lg:order-2">
+            <div className="space-y-4 lg:sticky lg:top-[calc(var(--header-h)+1.25rem)] lg:order-2">
               <RunFloor state={state} skew={skew} busy={busy} next={next} act={act} />
+              <Headcount value={state.headcount} apply={apply} />
             </div>
             <div className="lg:order-1">
               <RunQueue queue={queue} floorId={state.floor?.id} nextId={state.floor ? null : next?.id} passed={passed} locked={locked || busy} onPick={pick} />

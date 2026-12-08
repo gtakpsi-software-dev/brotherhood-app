@@ -16,6 +16,9 @@ const RushCommentFlag = require('../../src/rush/models/RushCommentFlag');
 const RushBidcomReview = require('../../src/rush/models/RushBidcomReview');
 const RushBallot = require('../../src/rush/models/RushBallot');
 const RushVote = require('../../src/rush/models/RushVote');
+const RushQuickVote = require('../../src/rush/models/RushQuickVote');
+const RushBidcomPresence = require('../../src/rush/models/RushBidcomPresence');
+const RushAudit = require('../../src/rush/models/RushAudit');
 const { forgetLive } = require('../../src/rush/liveCache');
 const { intake } = require('../../src/rush/intake');
 const rushRoutes = require('../../src/rush/routes');
@@ -45,6 +48,8 @@ const start = async () => {
     RushBidcomReview.init(),
     RushBallot.init(),
     RushVote.init(),
+    RushQuickVote.init(),
+    RushBidcomPresence.init(),
     intake().Slot.init(),
   ]);
   return buildApp();
@@ -67,6 +72,9 @@ const reset = async () => {
     RushBidcomReview.deleteMany({}),
     RushBallot.deleteMany({}),
     RushVote.deleteMany({}),
+    RushQuickVote.deleteMany({}),
+    RushBidcomPresence.deleteMany({}),
+    RushAudit.deleteMany({}),
     intake().Season.deleteMany({}),
     intake().Slot.deleteMany({}),
     intake().Registration.collection.deleteMany({}),
@@ -205,6 +213,9 @@ module.exports = {
   RushBidcomReview,
   RushBallot,
   RushVote,
+  RushQuickVote,
+  RushBidcomPresence,
+  RushAudit,
   forgetLive,
   intake,
 };

@@ -1,7 +1,7 @@
 const crypto = require('crypto');
+const { isOpenNight } = require('./nights');
 
 const MINUTE_MS = 60 * 1000;
-const CLOSED_NIGHT = /\bclosed\b/i;
 
 const defaultVerdict = () => [
   { id: 'bid', text: 'Would you extend this rushee a bid?', type: 'mc', options: ['Yes', 'No', 'Unsure'] },
@@ -45,7 +45,5 @@ const drawQuestions = (season, pick = crypto.randomInt) =>
     });
 
 const revealAt = (season, interview) => new Date(new Date(interview.startsAt).getTime() - pisSettingsOf(season).revealLeadMinutes * MINUTE_MS);
-
-const isOpenNight = (night) => (typeof night.isOpenNight === 'boolean' ? night.isOpenNight : !CLOSED_NIGHT.test(night.name || ''));
 
 module.exports = { defaultVerdict, defaultPisSettings, questionsOf, pisSettingsOf, drawQuestions, revealAt, isOpenNight };

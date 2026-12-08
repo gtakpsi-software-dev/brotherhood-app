@@ -65,6 +65,7 @@ const DENIED = {
   'rush.sorting.view': 'Only the bid committee can see the sorting board right now.',
   'rush.sorting.edit': 'Only the bid committee can change the sorting board.',
   'rush.vote.run': 'Only the vote runner can do this.',
+  'rush.bidcom.manage': 'Only the bid committee chair or an admin can do this.',
 };
 
 const live = (permission, find) => async (req, res, next) => {
@@ -72,8 +73,9 @@ const live = (permission, find) => async (req, res, next) => {
     const season = await find();
     if (!season) return notFound(res, NOT_LIVE);
     const permissions = rushPermissions(req.user, season);
-    if (!permissions.has(permission)) {
-      return res.status(403).json({ error: true, message: DENIED[permission] || 'You do not have access to this.' });
+    const wanted = [].concat(permission);
+    if (!wanted.some((p) => permissions.has(p))) {
+      return res.status(403).json({ error: true, message: DENIED[wanted[0]] || 'You do not have access to this.' });
     }
     Object.assign(req, { season, permissions });
     return next();

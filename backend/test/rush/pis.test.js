@@ -10,6 +10,7 @@ const { clearPermissionCache } = require('../../src/permissions/resolver');
 const { overlaps } = require('../../src/rush/pisScheduler');
 
 const MIN = 60 * 1000;
+const PIS_INVITE = { pis: { publishedAt: new Date() } };
 
 const QUESTIONS = {
   fixed: [
@@ -84,7 +85,7 @@ const setAvailability = (client, list) => client.put('/pis/availability', { slot
 const rusheeFor = async (reg) => (await Rushee.findOne({ intakeId: reg._id }).lean())._id;
 
 const scheduleOne = async ({ interviewers = [brothers[0], brothers[1]], startsAt } = {}) => {
-  const reg = await register(season._id, { pis: { availability: [slots[0]._id], flexWindow: false } });
+  const reg = await register(season._id, { invites: PIS_INVITE, pis: { availability: [slots[0]._id], flexWindow: false } });
   for (const b of interviewers) await setAvailability(as(app, b), [slots[0]]);
   const built = await admin.post('/pis/schedule/build');
   assert.equal(built.status, 200, built.body.message);
@@ -148,10 +149,10 @@ test('manager-only routes refuse brothers and pledges; a PIS group member gets t
 test('build places rushees within capacity and flex, assigns N interviewers, and keeps manual edits', async () => {
   const [s0, s30, s60, fb] = slots;
   const regs = [];
-  for (let i = 0; i < 3; i += 1) regs.push(await register(season._id, { pis: { availability: [s0._id], flexWindow: i === 2 } }));
-  regs.push(await register(season._id, { pis: { availability: [fb._id], flexWindow: false } }));
-  regs.push(await register(season._id, { pis: { availability: [s60._id, slots[4]._id], flexWindow: false } }));
-  regs.push(await register(season._id, { pis: null }));
+  for (let i = 0; i < 3; i += 1) regs.push(await register(season._id, { invites: PIS_INVITE, pis: { availability: [s0._id], flexWindow: i === 2 } }));
+  regs.push(await register(season._id, { invites: PIS_INVITE, pis: { availability: [fb._id], flexWindow: false } }));
+  regs.push(await register(season._id, { invites: PIS_INVITE, pis: { availability: [s60._id, slots[4]._id], flexWindow: false } }));
+  regs.push(await register(season._id, { invites: PIS_INVITE, pis: null }));
   for (const c of clients) await setAvailability(c, [s0, s30, s60, fb]);
 
   const res = await admin.post('/pis/schedule/build');
@@ -191,9 +192,9 @@ test('build places rushees within capacity and flex, assigns N interviewers, and
 });
 
 test('manual moves respect capacity, double-booking and who can interview', async () => {
-  const a = await register(season._id, { pis: { availability: [slots[0]._id], flexWindow: false } });
-  const b = await register(season._id, { pis: { availability: [slots[0]._id], flexWindow: false } });
-  await register(season._id, { pis: { availability: [slots[1]._id], flexWindow: false } });
+  const a = await register(season._id, { invites: PIS_INVITE, pis: { availability: [slots[0]._id], flexWindow: false } });
+  const b = await register(season._id, { invites: PIS_INVITE, pis: { availability: [slots[0]._id], flexWindow: false } });
+  await register(season._id, { invites: PIS_INVITE, pis: { availability: [slots[1]._id], flexWindow: false } });
   for (const c of clients) await setAvailability(c, [slots[0], slots[1]]);
   await admin.post('/pis/schedule/build');
   const [ia, ib] = await Promise.all([a, b].map(async (r) => RushPisInterview.findOne({ rusheeId: await rusheeFor(r) }).lean()));
@@ -233,9 +234,9 @@ const withoutAssigned = (reg) => {
 };
 
 test('publish writes exactly pisAssigned for each rushee and nothing else into intake', async () => {
-  const placedA = await register(season._id, { pis: { availability: [slots[0]._id], flexWindow: false } });
-  const placedB = await register(season._id, { pis: { availability: [slots[1]._id], flexWindow: true } });
-  const unplaced = await register(season._id, { pis: null });
+  const placedA = await register(season._id, { invites: PIS_INVITE, pis: { availability: [slots[0]._id], flexWindow: false } });
+  const placedB = await register(season._id, { invites: PIS_INVITE, pis: { availability: [slots[1]._id], flexWindow: true } });
+  const unplaced = await register(season._id, { invites: PIS_INVITE, pis: null });
   for (const c of clients) await setAvailability(c, [slots[0], slots[1], slots[2]]);
   await admin.post('/pis/schedule/build');
 

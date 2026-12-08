@@ -1,5 +1,15 @@
 const mongoose = require('mongoose');
 
+const inviteMarkSchema = new mongoose.Schema(
+  {
+    invited: { type: Boolean, default: false },
+    reason: { type: String, trim: true, default: '' },
+    by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    at: Date,
+  },
+  { _id: false }
+);
+
 const rusheeSchema = new mongoose.Schema(
   {
     seasonId: { type: mongoose.Schema.Types.ObjectId, ref: 'RushSeason', required: true },
@@ -16,6 +26,10 @@ const rusheeSchema = new mongoose.Schema(
       updatedAt: Date,
       movedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
       movedAt: Date,
+    },
+    invites: {
+      pis: { type: inviteMarkSchema, default: undefined },
+      closedNight: { type: inviteMarkSchema, default: undefined },
     },
     outcome: { type: String, enum: ['bid', 'none'], default: undefined },
     outcomeAt: { type: Date, default: undefined },

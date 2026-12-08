@@ -6,7 +6,7 @@ const PHOTO_BUCKET = 'rushphotos';
 const intakeDbName = () => process.env.RUSH_DB_NAME || 'rush_public';
 
 const nightSchema = new mongoose.Schema(
-  { id: String, name: String, startsAt: Date, endsAt: Date, location: String, details: String },
+  { id: String, kind: String, name: String, startsAt: Date, endsAt: Date, location: String, details: String },
   { _id: false }
 );
 
@@ -74,6 +74,10 @@ const registrationSchema = new mongoose.Schema(
     },
     pisAssigned: { startsAt: Date, endsAt: Date, locationText: String, publishedAt: Date },
     pisReopenedAt: Date,
+    invites: {
+      pis: { publishedAt: Date },
+      closedNight: { publishedAt: Date, name: String, startsAt: Date, endsAt: Date, location: String, details: String },
+    },
     checkinToken: String,
     createdAt: Date,
     updatedAt: Date,

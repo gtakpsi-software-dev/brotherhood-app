@@ -277,15 +277,11 @@ function Sorting({ live }) {
   return (
     <>
       <Hero eyebrow={`Rush · ${season.name}`} title="Sorting board" description={description} width="max-w-none">
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          {live.can("rush.bidcom") && <Button href="/rush/bidcom" size="sm" variant="light">Bid committee</Button>}
-          <Button href="/rush" size="sm" variant="light">Roster</Button>
-          {canReveal && (
-            <Button size="sm" variant={showNames ? "gold" : "light"} onClick={toggleNames} aria-pressed={showNames}>
-              {showNames ? "Hide names" : "Show names"}
-            </Button>
-          )}
-        </div>
+        {canReveal && (
+          <Button size="sm" variant={showNames ? "gold" : "light"} onClick={toggleNames} aria-pressed={showNames}>
+            {showNames ? "Hide names" : "Show names"}
+          </Button>
+        )}
       </Hero>
       {(notice || error) && (
         <div className="space-y-2 px-4 pt-4 md:px-8">

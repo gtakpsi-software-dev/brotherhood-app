@@ -95,10 +95,11 @@ function Categories({ categories, onChange, disabled }) {
 
 function Windows({ season, windows, onChange, disabled }) {
   const zone = zoneName(null, season.timezone);
-  if (!season.nights.length) return <p className="text-sm text-muted">Add nights on the Season tab first.</p>;
+  const nights = season.nights.filter((n) => n.kind !== "event");
+  if (!nights.length) return <p className="text-sm text-muted">Add nights on the Season tab first.</p>;
   return (
     <ul className="space-y-3">
-      {season.nights.map((night) => {
+      {nights.map((night) => {
         const fallback = defaultWindow(night, season.timezone);
         const value = windows[night.id] || { opens: "", closes: "" };
         const set = (changes) => onChange({ ...windows, [night.id]: { ...value, ...changes } });

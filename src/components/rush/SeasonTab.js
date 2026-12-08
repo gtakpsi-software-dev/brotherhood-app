@@ -7,7 +7,7 @@ import { isoToWall, wallToIso, zoneName } from "@/lib/zonedTime";
 import Button from "@/components/ui/Button";
 import { Input, Label, Select } from "@/components/ui/Field";
 import Notice from "@/components/ui/Notice";
-import NightsEditor from "./NightsEditor";
+import NightsEditor, { nightKind } from "./NightsEditor";
 import { TIMEZONES, card, sectionTitle } from "./seasonText";
 
 const initial = (season) => ({
@@ -41,7 +41,7 @@ const toBody = (form) => ({
     endsAt: wallToIso(n.endsAt, form.timezone),
     location: n.location.trim(),
     details: n.details.trim(),
-    ...(typeof n.isOpenNight === "boolean" && { isOpenNight: n.isOpenNight }),
+    kind: nightKind(n),
   })),
 });
 

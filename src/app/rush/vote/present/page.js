@@ -1,16 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { rushAPI } from "@/lib/api";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Countdown from "@/components/rush/Countdown";
 import AttendanceBadges, { ColumnBadge } from "@/components/rush/FloorBadges";
 import LiveGate from "@/components/rush/LiveGate";
+import RevealProjector from "@/components/rush/RevealProjector";
 import RusheePhoto from "@/components/rush/RusheePhoto";
 import ScoreAverages from "@/components/rush/ScoreAverages";
 import usePoll from "@/components/rush/usePoll";
 import useVoteState from "@/components/rush/useVoteState";
-import { factsLine } from "@/components/rush/voteText";
+import { factsLine, votesLabel } from "@/components/rush/voteText";
 
 const RUN_ONLY = { title: "Presenter view", description: "Only the vote runner can open the projector screen." };
 const SUMMARY_POLL_MS = 15000;
@@ -19,8 +20,10 @@ const panel = "rounded-[3vh] bg-paper/[0.06] px-[2.4vw]";
 const card = `self-center py-[4.5vh] ${panel}`;
 const figure = "font-sans font-medium leading-none tabular-nums text-paper";
 
+const EMPTY = { stage: null, sections: [] };
+
 function useSummary(floorId) {
-  const [summary, setSummary] = useState({ floorId: null, sections: [] });
+  const [summary, setSummary] = useState({ floorId: null, ...EMPTY });
 
   const load = useCallback(async () => {
     try {
@@ -34,8 +37,21 @@ function useSummary(floorId) {
   }, [floorId, load]);
   usePoll(load, SUMMARY_POLL_MS, Boolean(floorId));
 
-  return summary.floorId === floorId ? summary.sections : [];
+  return summary.floorId === floorId ? summary : EMPTY;
 }
+
+const weight = (section) => 60 + section.value.length;
+
+const balance = (sections) => {
+  const columns = [[], []];
+  const load = [0, 0];
+  sections.forEach((section) => {
+    const target = load[0] <= load[1] ? 0 : 1;
+    columns[target].push(section);
+    load[target] += weight(section);
+  });
+  return columns.filter((c) => c.length);
+};
 
 function Centered({ title, children }) {
   return (
@@ -46,7 +62,7 @@ function Centered({ title, children }) {
   );
 }
 
-function Status({ ballot, skew }) {
+function Status({ ballot, headcount, skew }) {
   if (!ballot) return <p className={`${label} text-center text-[2.6vh]`}>On the floor</p>;
   if (ballot.status === "discussion") {
     return (
@@ -64,65 +80,113 @@ function Status({ ballot, skew }) {
     <div className="text-center">
       <p className={`${label} text-[2.6vh]`}>Voting open</p>
       <p className={`mt-[2vh] text-[10vh] ${figure}`}>{ballot.votesIn}</p>
-      <p className="mt-[1.4vh] text-[2.6vh] text-paper/70">{ballot.votesIn === 1 ? "vote" : "votes"} in</p>
+      <p className="mt-[1.4vh] text-[2.6vh] text-paper/70">{votesLabel(ballot.votesIn, headcount)}</p>
     </div>
   );
 }
 
-function Summary({ sections }) {
-  if (!sections.length) return null;
+const FIT_STEP = 0.05;
+const FIT_MIN = 0.6;
+const FIT_MAX = 1.25;
+
+function useFit(content) {
+  const ref = useRef(null);
+  const [scale, setScale] = useState(FIT_MAX);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    setScale(FIT_MAX);
+    const el = ref.current;
+    const recheck = () => setTick((n) => n + 1);
+    const reset = () => setScale(FIT_MAX);
+    const observer = new ResizeObserver(recheck);
+    if (el) [...el.children].forEach((child) => observer.observe(child));
+    document.fonts?.ready.then(recheck);
+    window.addEventListener("resize", reset);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", reset);
+    };
+  }, [content]);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el && el.scrollHeight > el.clientHeight + 1 && scale > FIT_MIN) setScale((current) => Math.max(FIT_MIN, current - FIT_STEP));
+  }, [scale, content, tick]);
+
+  return [ref, scale];
+}
+
+function Summary({ summary }) {
+  const { stage, sections } = summary;
+  const [ref, scale] = useFit(sections);
+  const size = (value) => ({ fontSize: `calc(${scale} * ${value})` });
   return (
-    <div className="mt-[3.5vh] min-h-0 flex-1 space-y-[2.5vh] overflow-hidden border-t border-paper/20 pt-[3vh] [mask-image:linear-gradient(to_bottom,black_85%,transparent)]">
-      {sections.map((s) => (
-        <section key={s.key}>
-          <p className={`${label} text-[2.2vh]`}>{s.label}</p>
-          <p className="mt-[0.8vh] whitespace-pre-line text-[3vh] leading-snug text-paper/90">{s.value}</p>
-        </section>
-      ))}
-    </div>
+    <section className={`flex min-h-0 flex-col py-[3vh] ${panel}`}>
+      <p className={`${label} text-[clamp(0.75rem,2vh,1.4rem)]`}>{stage ? `Bid committee · ${stage.label}` : "Bid committee"}</p>
+      {sections.length ? (
+        <div ref={ref} className="mt-[2.4vh] grid min-h-0 flex-1 auto-cols-fr grid-flow-col gap-[2.4vw] overflow-hidden">
+          {balance(sections).map((column, index) => (
+            <div key={index} className="min-w-0 space-y-[2.2vh]">
+              {column.map((s) => (
+                <div key={s.key}>
+                  <p className="font-display uppercase tracking-[0.16em] text-paper/60" style={size("clamp(0.7rem, 1.8vh, 1.25rem)")}>{s.label}</p>
+                  <p className="mt-[0.6vh] whitespace-pre-line break-words leading-snug text-paper/95" style={size("clamp(0.95rem, 3vh, 2.3rem)")}>{s.value}</p>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-[2.4vh] text-[clamp(0.95rem,2.6vh,2rem)] text-paper/55">No bid committee notes for this rushee yet.</p>
+      )}
+    </section>
   );
 }
 
-function OnFloor({ floor, scores, attendance, ballot, skew, sections }) {
+function OnFloor({ floor, scores, attendance, ballot, headcount, skew, summary }) {
   const facts = [factsLine(floor), floor.pronouns].filter(Boolean).join(" · ");
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[auto_minmax(0,1fr)_25vw] items-stretch gap-[3vw]">
-      <RusheePhoto rushee={floor} eager className="aspect-[4/5] h-[50vh] self-center rounded-[3vh] text-[12vh]" />
-      <div className={`flex min-h-0 flex-col ${sections.length ? "" : "justify-center"}`}>
-        <p className="break-words font-display text-[7vh] uppercase leading-[0.95] tracking-[0.03em] text-paper">
+    <div className="grid min-h-0 flex-1 grid-cols-[min(22vw,36vh)_minmax(0,1fr)_min(24vw,42vh)] gap-[2.2vw]">
+      <div className="flex min-h-0 min-w-0 flex-col">
+        <RusheePhoto rushee={floor} eager className="aspect-[4/5] w-full rounded-[3vh] text-[10vh]" />
+        <p className="mt-[2.4vh] break-words font-display text-[clamp(1.5rem,5.4vh,4.6rem)] uppercase leading-[0.95] tracking-[0.03em] text-paper">
           {floor.firstName} {floor.lastName}
         </p>
-        {facts && <p className="mt-[1.8vh] text-[3.2vh] text-paper/85">{facts}</p>}
-        <Summary sections={sections} />
+        {facts && <p className="mt-[1.4vh] text-[clamp(0.9rem,2.6vh,2rem)] leading-snug text-paper/80">{facts}</p>}
       </div>
-      <div className="flex min-h-0 flex-col gap-[2.8vh] overflow-hidden">
-        <div className={`py-[3.2vh] ${panel}`}>
-          <Status ballot={ballot} skew={skew} />
+      <Summary summary={summary} />
+      <div className="flex min-h-0 min-w-0 flex-col gap-[1.8vh]">
+        <div className={`py-[2.6vh] ${panel}`}>
+          <Status ballot={ballot} headcount={headcount} skew={skew} />
         </div>
-        <ColumnBadge column={floor.column} size="screen" tone="dark" />
-        <ScoreAverages scores={scores} size="screen" tone="dark" />
-        <AttendanceBadges attendance={attendance} size="screen" tone="dark" />
+        <div className={`min-h-0 flex-1 space-y-[1.8vh] overflow-hidden py-[2.2vh] ${panel}`}>
+          <ColumnBadge column={floor.column} size="screen" tone="dark" />
+          <ScoreAverages scores={scores} size="screen" tone="dark" className="border-t border-paper/15 pt-[1.8vh]" />
+          <AttendanceBadges attendance={attendance} size="screen" tone="dark" className="border-t border-paper/15 pt-[1.8vh]" />
+        </div>
       </div>
     </div>
   );
 }
 
-function Motion({ ballot, skew }) {
+function Motion({ ballot, headcount, skew }) {
   const title = ballot.subject.type === "group" ? `In cloud · ${ballot.subject.count} ${ballot.subject.count === 1 ? "rushee" : "rushees"}` : ballot.motionText;
   return (
     <div className="grid flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-[4vw]">
       <p className="font-display text-[8vh] uppercase leading-tight tracking-[0.06em] text-paper">{title}</p>
       <div className={`w-[26vw] ${card}`}>
-        <Status ballot={ballot} skew={skew} />
+        <Status ballot={ballot} headcount={headcount} skew={skew} />
       </div>
     </div>
   );
 }
 
-function Stage({ state, skew, sections }) {
-  const { floor, scores, attendance, ballot, lastClosed, revealStarted } = state;
-  if (floor) return <OnFloor floor={floor} scores={scores} attendance={attendance} ballot={ballot?.kind === "bid" ? ballot : null} skew={skew} sections={sections} />;
-  if (ballot) return <Motion ballot={ballot} skew={skew} />;
+function Stage({ state, skew, summary }) {
+  const { floor, scores, attendance, ballot, lastClosed, revealStarted, reveal, headcount } = state;
+  if (floor) return <OnFloor floor={floor} scores={scores} attendance={attendance} ballot={ballot?.kind === "bid" ? ballot : null} headcount={headcount} skew={skew} summary={summary} />;
+  if (ballot && !(reveal && ballot.kind === "inCloud")) return <Motion ballot={ballot} headcount={headcount} skew={skew} />;
+  if (reveal) return <RevealProjector reveal={reveal} ballot={ballot} headcount={headcount} />;
   if (lastClosed) return <Centered title="Vote closed">Results are sealed until the end.</Centered>;
   if (revealStarted) return <Centered title="Reading results" />;
   return <Centered title="Waiting for the next rushee" />;
@@ -130,7 +194,7 @@ function Stage({ state, skew, sections }) {
 
 function Presenter({ live }) {
   const { state, error, skew } = useVoteState();
-  const sections = useSummary(state?.floor?.id || null);
+  const summary = useSummary(state?.floor?.id || null);
   const [full, setFull] = useState(false);
 
   useEffect(() => {
@@ -145,7 +209,7 @@ function Presenter({ live }) {
     <div className="flex h-full flex-col bg-navy-deep px-[4vw] py-[4vh] text-paper">
       <header className="flex items-center justify-between gap-[2vw] pb-[3vh]">
         <p className="font-display text-[2.6vh] uppercase tracking-[0.2em] text-paper/70">
-          <span className="text-gold-light">ΑΚΨ</span> · {live.season.name} · Bid vote
+          <span className="text-gold-light">ΑΚΨ</span> · {live.season.name} · {state?.reveal ? "Results" : "Bid vote"}
         </p>
         {!full && (
           <button type="button" onClick={goFull} className="rounded-full border border-paper/30 px-4 py-2 text-xs uppercase tracking-[0.16em] text-paper/70 hover:text-paper">
@@ -153,7 +217,7 @@ function Presenter({ live }) {
           </button>
         )}
       </header>
-      {state ? <Stage state={state} skew={skew} sections={sections} /> : <Centered title={error ? "Reconnecting" : "Loading"} />}
+      {state ? <Stage state={state} skew={skew} summary={summary} /> : <Centered title={error ? "Reconnecting" : "Loading"} />}
       {state && error && <p className="pt-[2vh] text-[2vh] text-paper/60">{error}</p>}
     </div>
   );

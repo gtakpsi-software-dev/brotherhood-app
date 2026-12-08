@@ -28,7 +28,7 @@ export default function LabelListEditor({ idPrefix, noun, items, onChange, min =
   };
   const add = () => {
     next.current += 1;
-    onChange([...items, { uid: `new-${next.current}`, key: "", label: "", saved: false, ...fresh }]);
+    onChange([...items, { uid: `${idPrefix}-new-${next.current}`, key: "", label: "", saved: false, ...fresh }]);
   };
 
   return (

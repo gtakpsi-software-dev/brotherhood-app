@@ -10,6 +10,8 @@ const { BROTHER_FIELDS } = require('./present');
 const { votingOf, timerFor } = require('./voting');
 const { rubricOf } = require('./windows');
 const { scoreSummary } = require('./ratings');
+const { rushNights } = require('./nights');
+const { presentStep } = require('./reveal');
 
 const TTL_MS = 1000;
 
@@ -100,7 +102,7 @@ const floorAttendance = async (season, rusheeId) => {
   ]);
   const attended = new Set(nights);
   return {
-    nights: (season.nights || []).map((n) => ({ id: n.id, name: n.name, attended: attended.has(n.id) })),
+    nights: rushNights(season).map((n) => ({ id: n.id, name: n.name, attended: attended.has(n.id) })),
     pis: interview?.status || null,
   };
 };
@@ -109,12 +111,13 @@ const buildState = async (seasonId) => {
   const season = await RushSeason.findById(seasonId).lean();
   if (!season) return null;
   const current = season.currentBallotId ? await RushBallot.findById(season.currentBallotId).lean() : null;
-  const [floor, scores, attendance, last, votesIn] = await Promise.all([
+  const [floor, scores, attendance, last, votesIn, reveal] = await Promise.all([
     season.floorRusheeId ? findRushee(season, season.floorRusheeId, BROTHER_FIELDS) : null,
     season.floorRusheeId ? floorScores(season, season.floorRusheeId) : null,
     season.floorRusheeId ? floorAttendance(season, season.floorRusheeId) : null,
     season.lastBallotId ? RushBallot.findById(season.lastBallotId).lean() : null,
     current?.status === 'open' ? RushVote.countDocuments({ ballotId: current._id }) : 0,
+    presentStep(season),
   ]);
   const voting = votingOf(season);
   return {
@@ -125,7 +128,9 @@ const buildState = async (seasonId) => {
     attendance: floor ? attendance : null,
     ballot: current ? await presentBallot(season, current, { votesIn, timer: presentTimer(current.timer) }) : null,
     lastClosed: last ? await presentBallot(season, last) : null,
+    headcount: season.voteHeadcount ?? null,
     revealStarted: Boolean(season.revealStartedAt),
+    reveal,
     finalized: Boolean(season.votingFinalizedAt),
     settings: {
       discussionMinutes: voting.discussionMinutes,
@@ -156,7 +161,7 @@ const createStateCache = () => {
 const omit = (value, ...keys) => Object.fromEntries(Object.entries(value).filter(([k]) => !keys.includes(k)));
 
 const forBrothers = ({ ballot, settings, ...state }) => ({
-  ...omit(state, 'scores', 'attendance'),
+  ...omit(state, 'scores', 'attendance', 'headcount'),
   ballot: ballot && omit(ballot, 'timer'),
   settings: omit(settings, 'discussionMinutes'),
 });

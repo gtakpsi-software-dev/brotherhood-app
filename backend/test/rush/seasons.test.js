@@ -89,7 +89,7 @@ test('publish writes the exact contract shape to the intake season', async () =>
   assert.deepEqual(doc.registrationClosesAt, new Date(SETTINGS.registrationClosesAt));
   assert.equal(doc.nights.length, 2);
   doc.nights.forEach((night) => {
-    assert.deepEqual(Object.keys(night).sort(), ['details', 'endsAt', 'id', 'location', 'name', 'startsAt']);
+    assert.deepEqual(Object.keys(night).sort(), ['details', 'endsAt', 'id', 'kind', 'location', 'name', 'startsAt']);
     assert.equal(typeof night.id, 'string');
     assert.ok(night.startsAt instanceof Date);
   });
@@ -266,7 +266,7 @@ test('comment windows save per night and survive edits that leave them out', asy
   await admin.put(`/seasons/${season.id}`, { nights: [{ ...plain(n1), commentOpensAt: opens, commentClosesAt: closes }, plain(n2)] });
   await admin.post(`/seasons/${season.id}/publish`);
   const doc = await intake().db.collection('season').findOne({ _id: 'current' });
-  doc.nights.forEach((night) => assert.deepEqual(Object.keys(night).sort(), ['details', 'endsAt', 'id', 'location', 'name', 'startsAt']));
+  doc.nights.forEach((night) => assert.deepEqual(Object.keys(night).sort(), ['details', 'endsAt', 'id', 'kind', 'location', 'name', 'startsAt']));
 });
 
 test('copy keeps the rubric and visibility, clears comment windows', async () => {

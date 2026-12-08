@@ -100,7 +100,11 @@ function Preview({ season }) {
             <ul className="mt-2 space-y-3">
               {season.nights.map((n) => (
                 <li key={n.id} className="text-sm">
-                  <p className="text-ink">{n.name}</p>
+                  <p className="text-ink">
+                    {n.name}
+                    {n.kind === "closed" && <span className="text-muted"> · invite only, not on the public schedule</span>}
+                    {n.kind === "event" && <span className="text-muted"> · pre-rush event</span>}
+                  </p>
                   <p className="text-ink-soft">{n.startsAt ? formatWhen(n.startsAt, tz) : <span className="text-danger">No time set</span>}{n.location && ` · ${n.location}`}</p>
                   {n.details && <p className="whitespace-pre-line text-muted">{n.details}</p>}
                 </li>

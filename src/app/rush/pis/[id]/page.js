@@ -209,7 +209,7 @@ function Interview({ live }) {
     if (error.status === 403 || error.status === 404) {
       return (
         <div className="mx-auto w-full max-w-xl flex-1 px-5 py-12">
-          <EmptyState title={error.status === 404 ? "Interview not found" : "Not your interview"} description={error.message} action={<Button href="/rush/pis" variant="outline">Your PIS</Button>} />
+          <EmptyState title={error.status === 404 ? "Interview not found" : "Not your interview"} description={error.message} action={<Button href="/rush/pis" variant="outline">Back to PIS</Button>} />
         </div>
       );
     }
@@ -220,7 +220,7 @@ function Interview({ live }) {
     <div className="mx-auto w-full max-w-2xl flex-1 space-y-4 px-4 pb-12 pt-3 sm:px-8 sm:pt-6 lg:max-w-7xl">
       <Link href="/rush/pis" className="hit -ml-1 inline-flex min-h-10 items-center gap-1 text-sm text-ink-soft">
         <ChevronLeftIcon className="h-4 w-4" aria-hidden />
-        Your PIS
+        Back to PIS
       </Link>
       <Notice tone="error">{error.message}</Notice>
       <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-start lg:gap-6">

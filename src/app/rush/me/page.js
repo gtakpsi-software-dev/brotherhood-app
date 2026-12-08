@@ -20,7 +20,7 @@ import Spinner from "@/components/ui/Spinner";
 function MyComment({ season, comment }) {
   return (
     <li>
-      <Link href={`/rush/${comment.rushee.id}`} className="flex gap-3 rounded-[24px] border border-line bg-paper p-3 active:bg-mist">
+      <Link href={`/rush/${comment.rushee.id}?from=me`} className="flex gap-3 rounded-[24px] border border-line bg-paper p-3 active:bg-mist">
         <RusheePhoto rushee={comment.rushee} className="h-16 w-14 rounded-2xl text-sm" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
@@ -80,9 +80,7 @@ function Mine({ live }) {
 
   return (
     <>
-      <Hero eyebrow={`Rush · ${season.name}`} title="My comments" description={loading || error ? null : `${comments.length} this season`} width="max-w-2xl">
-        <Button href="/rush" size="sm" variant="light">Roster</Button>
-      </Hero>
+      <Hero eyebrow={`Rush · ${season.name}`} title="My comments" description={loading || error ? null : `${comments.length} this season`} width="max-w-2xl" />
       <div className="mx-auto w-full max-w-2xl flex-1 space-y-5 px-4 py-5 sm:px-8">
         {live.can("rush.comment") && <FlagBanner season={season} />}
         {body}

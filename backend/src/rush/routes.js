@@ -12,14 +12,18 @@ const comments = require('./controllers/commentController');
 const checkin = require('./controllers/checkinController');
 const bidcom = require('./controllers/bidcomController');
 const reviews = require('./controllers/reviewController');
+const invites = require('./controllers/inviteController');
+const rooms = require('./controllers/roomController');
 const sorting = require('./controllers/sortingController');
 const { createVoteRouter } = require('./voteRoutes');
 const { createPisRouter } = require('./pisRoutes');
 
 const router = express.Router();
 
+const BIDCOM_ROOM = ['rush.bidcom', 'rush.bidcom.manage'];
+
 const isPhoto = (req) => req.method === 'GET' && /\/photo$/.test(req.path);
-const isLive = (req) => /^\/sorting$/.test(req.path) || /^\/vote(\/|$)/.test(req.path) || /^\/bidcom\/reviews\/[^/]+(\/(lease|sections)\/[^/]+)?$/.test(req.path) || /^\/pis\/interviews\/[^/]+(\/(lease|answers)\/[^/]+)?$/.test(req.path);
+const isLive = (req) => /^\/sorting$/.test(req.path) || /^\/vote(\/|$)/.test(req.path) || /^\/bidcom\/reviews\/[^/]+(\/(lease|sections)\/[^/]+)?$/.test(req.path) || /^\/bidcom\/(room|votes\/[^/]+\/cast)$/.test(req.path) || /^\/pis\/interviews\/[^/]+(\/(lease|answers)\/[^/]+)?$/.test(req.path);
 const limit = (req, res, next) => {
   if (isPhoto(req)) return rushPhotoLimiter(req, res, next);
   if (isLive(req)) return rushLiveLimiter(req, res, next);
@@ -52,12 +56,27 @@ router.get('/bidcom/rushees/:code/photo', withLive('rush.bidcom'), bidcom.rushee
 router.post('/bidcom/comments/:id/flag', withLive('rush.bidcom'), bidcom.flagComment);
 router.patch('/bidcom/flags/:id', withLive('rush.bidcom'), bidcom.updateFlag);
 
+router.get('/bidcom/invites', withLive('rush.bidcom'), invites.list);
+router.put('/bidcom/invites/:stage/:code', withLive('rush.bidcom'), invites.mark);
+router.post('/bidcom/invites/:stage/fill', withLive('rush.bidcom'), invites.fill);
+router.post('/bidcom/invites/:stage/publish', withLive('rush.bidcom.manage'), invites.publish);
+
 router.get('/bidcom/reviews/:code', withLiveCached('rush.bidcom'), reviews.getReview);
 router.post('/bidcom/reviews/:code/lease/:section', withLive('rush.bidcom'), reviews.takeLease);
 router.delete('/bidcom/reviews/:code/lease/:section', withLive('rush.bidcom'), reviews.dropLease);
 router.put('/bidcom/reviews/:code/sections/:section', withLive('rush.bidcom'), reviews.saveSection);
 router.put('/bidcom/reviews/:code/placement', withLive('rush.bidcom'), reviews.votePlacement);
 router.post('/bidcom/reviews/:code/placement/confirm', withLive('rush.bidcom.manage'), reviews.confirmPlacement);
+
+router.get('/bidcom/room', withLiveCached(BIDCOM_ROOM), rooms.room);
+router.get('/bidcom/nights', withLive(BIDCOM_ROOM), rooms.listNights);
+router.put('/bidcom/nights/:date', withLive('rush.bidcom.manage'), rooms.saveNight);
+router.delete('/bidcom/nights/:date', withLive('rush.bidcom.manage'), rooms.removeNight);
+router.post('/bidcom/rushees/:code/discussed', withLive(BIDCOM_ROOM), rooms.markDiscussed);
+router.delete('/bidcom/rushees/:code/discussed', withLive(BIDCOM_ROOM), rooms.undoDiscussed);
+router.post('/bidcom/votes', withLive(BIDCOM_ROOM), rooms.startVote);
+router.post('/bidcom/votes/:voteId/cast', withLive(BIDCOM_ROOM), rooms.castVote);
+router.post('/bidcom/votes/:voteId/end', withLive(BIDCOM_ROOM), rooms.endVote);
 
 router.get('/sorting', withLiveCached('rush.sorting.view'), sorting.board);
 router.patch('/sorting/:code', withLive('rush.sorting.edit'), sorting.moveCard);
@@ -73,6 +92,7 @@ router.delete('/seasons/:id', withSeason, seasons.deleteSeason);
 router.post('/seasons/:id/publish', withSeason, seasons.publishSeason);
 router.post('/seasons/:id/unpublish', withSeason, seasons.unpublishSeason);
 router.put('/seasons/:id/bid-committee', seasonWith('rush.bidcom.manage'), seasons.updateBidCommittee);
+router.put('/seasons/:id/bidcom-criteria', seasonWith('rush.bidcom.manage'), seasons.updateBidcomCriteria);
 router.post('/seasons/:id/nights/:nightId/release', seasonWith('rush.release'), seasons.releaseNight);
 router.post('/seasons/:id/nights/:nightId/unrelease', seasonWith('rush.release'), seasons.unreleaseNight);
 

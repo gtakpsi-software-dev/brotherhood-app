@@ -147,7 +147,7 @@ export default function SharedText({ id, label, labelClassName = DISPLAY_LABEL, 
         onBlur={blur}
         onChange={(e) => (editing ? change(e.target.value) : focus())}
         placeholder={otherHolder ? "" : placeholder}
-        className={otherHolder ? "border-gold/60! bg-gold-soft/40!" : editing ? "border-navy!" : ""}
+        className={`${autoGrow ? "min-h-0!" : ""} ${otherHolder ? "border-gold/60! bg-gold-soft/40!" : editing ? "border-navy!" : ""}`}
       />
       <Notice tone="error">{error}</Notice>
       {conflict && (

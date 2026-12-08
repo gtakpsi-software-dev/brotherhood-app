@@ -6,11 +6,13 @@ const RushSeason = require('../models/RushSeason');
 const Rushee = require('../models/Rushee');
 const { intake } = require('../intake');
 const { can, permissionMap } = require('../permissions');
-const { httpError, parse, createSeason: createSchema, updateSeason: updateSchema, bidCommittee: committeeSchema } = require('../schemas');
+const { httpError, parse, createSeason: createSchema, updateSeason: updateSchema, bidCommittee: committeeSchema, bidcomCriteria: criteriaSchema } = require('../schemas');
 const { presentSeason, presentSeasonSummary, publicSeason } = require('../present');
 const { commentWindow } = require('../windows');
 const { forgetLive, liveSeason } = require('../liveCache');
 const { sortingOf } = require('../board');
+const { nightKind } = require('../nights');
+const { stagedSections } = require('../sections');
 
 const DUPLICATE_KEY = 11000;
 const LIVE_ELSEWHERE = 'Another rush season is live. Close it before publishing this one.';
@@ -44,6 +46,8 @@ const copiedSettings = (source) => ({
     endsAt: null,
     location: n.location || '',
     details: n.details || '',
+    kind: nightKind(n),
+    isOpenNight: nightKind(n) === 'open',
   })),
   form: source.form,
   pis: { ...source.pis, availabilityClosesAt: null, builtAt: null, schedulePublishedAt: null },
@@ -51,7 +55,8 @@ const copiedSettings = (source) => ({
   ...(source.rubric?.categories?.length && { rubric: source.rubric }),
   ...(source.commentVisibility && { commentVisibility: source.commentVisibility }),
   ...(source.blindFields && { blindFields: source.blindFields }),
-  ...(source.bidcomSections?.length && { bidcomSections: source.bidcomSections }),
+  ...(stagedSections(source) && { bidcomSections: stagedSections(source) }),
+  ...(source.bidcomCriteria?.length && { bidcomCriteria: source.bidcomCriteria }),
   ...(source.sorting?.columns?.length && { sorting: source.sorting }),
   ...(source.voting && { voting: source.voting }),
 });
@@ -101,10 +106,17 @@ const checkColumns = async (season, columns) => {
 
 const keptOr = (value, previous) => (value === undefined ? previous ?? null : toDate(value));
 
+const kindFor = (n, previous) => {
+  if (n.kind) return n.kind;
+  if (typeof n.isOpenNight === 'boolean') return n.isOpenNight ? 'open' : 'closed';
+  return nightKind(previous || n);
+};
+
 const cleanNights = (nights, existing) => {
   const known = new Map(existing.map((n) => [n.id, n]));
   return nights.map((n) => {
     const previous = n.id ? known.get(n.id) : null;
+    const kind = kindFor(n, previous);
     const night = {
       ...n,
       id: previous ? n.id : nightId(),
@@ -113,7 +125,8 @@ const cleanNights = (nights, existing) => {
       commentOpensAt: keptOr(n.commentOpensAt, previous?.commentOpensAt),
       commentClosesAt: keptOr(n.commentClosesAt, previous?.commentClosesAt),
       releasedToBidcomAt: previous?.releasedToBidcomAt ?? null,
-      isOpenNight: n.isOpenNight ?? previous?.isOpenNight,
+      kind,
+      isOpenNight: kind === 'open',
     };
     if (night.startsAt && night.endsAt && !before(night.startsAt, night.endsAt)) {
       throw httpError(400, `${night.name} has to end after it starts.`);
@@ -243,8 +256,17 @@ const updateBidCommittee = handle('Saving bid committee', async (req, res) => {
   res.status(200).json({ error: false, data: presentSeason(saved) });
 });
 
+const updateBidcomCriteria = handle('Saving cloud criteria', async (req, res) => {
+  const { criteria } = parse(criteriaSchema, req.body);
+  const saved = await RushSeason.findByIdAndUpdate(req.season._id, { $set: { bidcomCriteria: criteria } }, { new: true }).lean();
+  forgetLive();
+  res.status(200).json({ error: false, data: presentSeason(saved) });
+});
+
 const releaseNight = (released) =>
   handle(released ? 'Releasing comments' : 'Unreleasing comments', async (req, res) => {
+    const night = (req.season.nights || []).find((n) => n.id === req.params.nightId);
+    if (night && nightKind(night) === 'event') throw httpError(400, 'Events have no comments to release.');
     const saved = await RushSeason.findOneAndUpdate(
       { _id: req.season._id, 'nights.id': req.params.nightId },
       { $set: { 'nights.$.releasedToBidcomAt': released ? new Date() : null } },
@@ -258,6 +280,7 @@ const releaseNight = (released) =>
 module.exports = {
   access,
   updateBidCommittee,
+  updateBidcomCriteria,
   releaseNight: releaseNight(true),
   unreleaseNight: releaseNight(false),
   listSeasons,

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { ChevronLeftIcon } from "@heroicons/react/24/outline";
 import { rushAPI } from "@/lib/api";
 import { errorMessage } from "@/lib/feedbackFormat";
@@ -112,8 +112,14 @@ function CommentsSection({ live, data, onSaved, onDeleted }) {
   );
 }
 
+const BACK = {
+  me: { href: "/rush/me", label: "Back to my comments" },
+  rushees: { href: "/rush", label: "Back to rushees" },
+};
+
 function RusheeBody({ live }) {
   const { id } = useParams();
+  const back = BACK[useSearchParams().get("from")] || BACK.rushees;
   const { season } = live;
   const [state, setState] = useState({ loading: true, data: null, error: "", missing: false });
 
@@ -153,7 +159,7 @@ function RusheeBody({ live }) {
         <EmptyState
           title={missing ? "Rushee not found" : "Couldn't load"}
           description={missing ? "They may have withdrawn from rush." : error}
-          action={<Button href="/rush" variant="outline">All rushees</Button>}
+          action={<Button href={back.href} variant="outline">{back.label}</Button>}
         />
       </div>
     );
@@ -162,9 +168,9 @@ function RusheeBody({ live }) {
   const { rushee, attendance } = data;
   return (
     <div className="mx-auto w-full max-w-xl flex-1 px-4 pb-10 pt-3 sm:px-6 sm:pt-6">
-      <Link href="/rush" className="hit -ml-1 inline-flex min-h-10 items-center gap-1 text-sm text-ink-soft">
+      <Link href={back.href} className="hit -ml-1 inline-flex min-h-10 items-center gap-1 text-sm text-ink-soft">
         <ChevronLeftIcon className="h-4 w-4" aria-hidden />
-        All rushees
+        {back.label}
       </Link>
       <div className="relative mt-2 overflow-hidden rounded-[28px]">
         <RusheePhoto rushee={rushee} eager className="aspect-[4/3] w-full text-6xl" />

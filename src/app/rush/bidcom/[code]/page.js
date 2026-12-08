@@ -8,13 +8,18 @@ import { rushAPI } from "@/lib/api";
 import { errorMessage } from "@/lib/feedbackFormat";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import BlindPhoto from "@/components/rush/BlindPhoto";
+import CriteriaCard from "@/components/rush/CriteriaCard";
+import QuickVoteDock from "@/components/rush/QuickVoteDock";
+import RoomControls from "@/components/rush/RoomControls";
+import StageSummary from "@/components/rush/StageSummary";
+import useBidcomRoom from "@/components/rush/useBidcomRoom";
 import FlagModal from "@/components/rush/FlagModal";
 import IneligibleChip from "@/components/rush/IneligibleChip";
+import InviteCard from "@/components/rush/InviteCard";
 import LiveGate from "@/components/rush/LiveGate";
 import PisReview from "@/components/rush/PisReview";
 import PlacementCard from "@/components/rush/PlacementCard";
 import RatingChips from "@/components/rush/RatingChips";
-import SummarySection from "@/components/rush/SummarySection";
 import { columnLabel, displayName, facts, reasonLabel } from "@/components/rush/bidcomText";
 import { whenIn } from "@/components/rush/rushFormat";
 import usePoll from "@/components/rush/usePoll";
@@ -73,24 +78,21 @@ function useReview(code) {
   }, [poll]);
   usePoll(poll, POLL_MS);
 
-  return { review, now, error, apply };
+  const patch = useCallback((change) => setReview((current) => (current ? { ...current, ...change } : current)), []);
+
+  return { review, now, error, apply, patch };
 }
 
-function ReviewPanel({ season, code, columns, canConfirm }) {
-  const { review, now, error, apply } = useReview(code);
+function ReviewPanel({ season, code, columns, canConfirm, room, onRoom }) {
+  const { review, now, error, apply, patch } = useReview(code);
   if (!review) return error ? <Notice tone="error">{error}</Notice> : <Spinner />;
+  const covered = review.sections.filter((s) => s.invite).map((s) => s.invite);
+  const missing = ["pis", "closedNight"].filter((stage) => !covered.includes(stage));
   return (
     <div className="space-y-4">
-      <section className={`${panel} space-y-5`}>
-        <div className="flex items-baseline justify-between gap-3">
-          <h2 className={heading}>Shared summary</h2>
-          <span className="text-xs text-muted">Live</span>
-        </div>
-        <Notice tone="error">{error}</Notice>
-        {review.sections.map((section) => (
-          <SummarySection key={section.key} code={code} section={section} now={now} onReview={apply} />
-        ))}
-      </section>
+      <RoomControls season={season} code={code} room={room} onRoom={onRoom} />
+      <StageSummary season={season} code={code} review={review} now={now} error={error} onReview={apply} onInvites={(invites) => patch({ invites })} />
+      {review.invites && missing.length > 0 && <InviteCard code={code} invites={review.invites} stages={missing} onSaved={(saved) => patch({ invites: saved.invites })} />}
       <PlacementCard season={season} code={code} columns={columns} placement={review.placement} canConfirm={canConfirm} onReview={apply} />
     </div>
   );
@@ -257,6 +259,7 @@ function Review({ live }) {
   const [showNames, toggleNames] = useShowNames(canReveal);
   const [state, setState] = useState({ loading: true, data: null, error: "", missing: false });
   const setData = (change) => setState((current) => ({ ...current, data: change(current.data) }));
+  const { room, apply } = useBidcomRoom();
 
   useEffect(() => {
     let cancelled = false;
@@ -287,20 +290,22 @@ function Review({ live }) {
     <div className="mx-auto w-full max-w-6xl flex-1 px-4 pb-12 pt-3 sm:px-8 sm:pt-6">
       <Link href="/rush/bidcom" className="hit -ml-1 inline-flex min-h-10 items-center gap-1 text-sm text-ink-soft">
         <ChevronLeftIcon className="h-4 w-4" aria-hidden />
-        Bid committee
+        Back to bid committee
       </Link>
       <div className="mt-2 grid gap-5 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start lg:gap-6">
         <div className="lg:col-start-1 lg:row-start-1">
           <Header season={season} data={data} showNames={showNames} onToggleNames={toggleNames} />
         </div>
-        <div className="lg:sticky lg:top-24 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <ReviewPanel season={season} code={data.rushee.code} columns={data.columns} canConfirm={data.canConfirm} />
+        <div className="lg:sticky lg:top-[calc(var(--header-h)+1.5rem)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <ReviewPanel season={season} code={data.rushee.code} columns={data.columns} canConfirm={data.canConfirm} room={room} onRoom={apply} />
         </div>
         <div className="space-y-5 lg:col-start-1 lg:row-start-2">
+          <CriteriaCard seasonId={season.id} criteria={data.criteria} canEdit={data.canEditCriteria} />
           <PisReview pis={data.pis} season={season} />
           <Comments season={season} data={data} setData={setData} />
         </div>
       </div>
+      <QuickVoteDock room={room} onRoom={apply} columns={data.columns} />
     </div>
   );
 }

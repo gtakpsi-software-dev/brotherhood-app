@@ -1,10 +1,12 @@
 "use client";
 
+import { useState } from "react";
+import { CheckCircleIcon } from "@heroicons/react/24/solid";
 import Countdown from "./Countdown";
 import AttendanceBadges from "./FloorBadges";
 import RusheePhoto from "./RusheePhoto";
 import ScoreAverages from "./ScoreAverages";
-import { COLUMN_LABEL, clock, factsLine, thresholdText } from "./voteText";
+import { COLUMN_LABEL, clock, everyoneVoted, factsLine, thresholdText, votesLabel } from "./voteText";
 import Button from "@/components/ui/Button";
 
 const big = "w-full min-h-14 text-base!";
@@ -28,30 +30,66 @@ function Current({ rushee, scores, attendance }) {
   );
 }
 
+const parseClock = (text) => {
+  const match = /^\s*(\d{1,2})(?::([0-5]\d))?\s*$/.exec(text);
+  if (!match) return null;
+  const seconds = Number(match[1]) * 60 + Number(match[2] || 0);
+  return seconds <= 3600 ? seconds : null;
+};
+
+function SetTime({ timer, busy, act }) {
+  const [text, setText] = useState("");
+  const seconds = parseClock(text);
+  const submit = (e) => {
+    e.preventDefault();
+    if (seconds === null) return;
+    act("timer", { action: "set", seconds });
+    setText("");
+  };
+  return (
+    <form onSubmit={submit} className="mt-3 flex items-center gap-2">
+      <label className="sr-only" htmlFor="set-time">Set the time</label>
+      <input
+        id="set-time"
+        inputMode="numeric"
+        placeholder={clock(timer.remainingMs)}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        className="min-h-11 w-full min-w-0 rounded-full border border-line bg-paper px-4 text-center text-base tabular-nums text-ink outline-none focus:border-navy"
+      />
+      <Button size="sm" type="submit" variant="outline" disabled={busy || seconds === null}>Set</Button>
+    </form>
+  );
+}
+
 function TimerControls({ timer, skew, busy, act }) {
   const running = Boolean(timer.runningSince);
-  const set = (action, minutes) => act("timer", minutes ? { action, minutes } : { action });
+  const set = (action, extra) => act("timer", { action, ...extra });
   return (
     <div className="rounded-[22px] bg-mist px-4 py-4">
       <Countdown timer={timer} skew={skew} labelClassName="text-xs" digitsClassName="mt-2 text-4xl" barClassName="mx-auto mt-3 h-1 w-40" />
-      <div className="mt-4 grid grid-cols-2 gap-2">
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => set("adjust", { seconds: -15 })} aria-label="Take off 15 seconds">−15s</Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => set("adjust", { seconds: 15 })} aria-label="Add 15 seconds">+15s</Button>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => set("add", { minutes: 1 })}>+1 min</Button>
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-2">
         {running ? (
-          <Button size="sm" variant="outline" disabled={busy} onClick={() => set("pause")}>Pause</Button>
+          <Button size="sm" disabled={busy} onClick={() => set("pause")}>Pause</Button>
         ) : timer.paused ? (
           <Button size="sm" disabled={busy} onClick={() => set("resume")}>Resume</Button>
         ) : (
           <Button size="sm" disabled={busy} onClick={() => set("start")}>Start {clock(timer.remainingMs)}</Button>
         )}
         <Button size="sm" variant="ghost" disabled={busy || (!running && !timer.paused && timer.remainingMs === timer.durationMs)} onClick={() => set("reset")}>Reset</Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => set("add", 1)}>+1 min</Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={() => set("add", 2)}>+2 min</Button>
       </div>
+      {!running && <SetTime timer={timer} busy={busy} act={act} />}
       <p className="mt-2 text-center text-xs text-muted">Only you and the projector see the timer. Nothing happens at 0:00.</p>
     </div>
   );
 }
 
-function BallotControls({ ballot, skew, busy, act }) {
+function BallotControls({ ballot, headcount, skew, busy, act }) {
   if (ballot.status === "discussion") {
     return (
       <div className="space-y-3">
@@ -66,7 +104,13 @@ function BallotControls({ ballot, skew, busy, act }) {
       <div className="rounded-[22px] bg-navy px-4 py-5 text-center text-paper">
         <p className="text-xs uppercase tracking-[0.18em] text-gold-light">Voting open</p>
         <p className="mt-2 font-sans text-4xl font-medium leading-none tabular-nums">{ballot.votesIn}</p>
-        <p className="text-sm text-paper/80">{ballot.votesIn === 1 ? "vote" : "votes"} in</p>
+        <p className="text-sm text-paper/80">{votesLabel(ballot.votesIn, headcount)}</p>
+        {everyoneVoted(ballot.votesIn, headcount) && (
+          <p className="mx-auto mt-3 flex w-fit items-center gap-1.5 rounded-full bg-paper/10 px-3 py-1 text-sm text-gold-light">
+            <CheckCircleIcon className="h-4 w-4" aria-hidden />
+            Everyone&apos;s voted
+          </p>
+        )}
       </div>
       <Button className={big} variant="gold" disabled={busy} onClick={() => act("close")}>Close vote</Button>
     </div>
@@ -74,7 +118,7 @@ function BallotControls({ ballot, skew, busy, act }) {
 }
 
 export default function RunFloor({ state, skew, busy, next, act }) {
-  const { floor, scores, attendance, ballot, lastClosed, settings } = state;
+  const { floor, scores, attendance, ballot, lastClosed, settings, headcount } = state;
   const rules = `Bids pass at ${thresholdText(settings.bidThreshold)} · ${settings.discussionMinutes} min discussion timer`;
 
   let body;
@@ -83,7 +127,7 @@ export default function RunFloor({ state, skew, busy, next, act }) {
       <>
         {floor && ballot.kind === "bid" && <Current rushee={floor} scores={scores} attendance={attendance} />}
         <p className="text-base text-ink">{ballot.motionText}</p>
-        <BallotControls ballot={ballot} skew={skew} busy={busy} act={act} />
+        <BallotControls ballot={ballot} headcount={headcount} skew={skew} busy={busy} act={act} />
       </>
     );
   } else if (floor) {
@@ -98,6 +142,9 @@ export default function RunFloor({ state, skew, busy, next, act }) {
           </>
         ) : (
           <>
+            {floor.column === "VOTED_ON" && (
+              <p className="rounded-[18px] border border-gold/40 bg-gold-soft px-4 py-3 text-sm text-ink">Re-vote. Only this new vote will count at the reveal.</p>
+            )}
             <p className="text-sm text-muted">Tap after a brother motions to extend a bid and it&apos;s seconded out loud. Discussion starts; voting waits until you open it.</p>
             <Button className={big} disabled={busy} onClick={() => act("bid", floor.id)}>Motion seconded: extend a bid</Button>
           </>
