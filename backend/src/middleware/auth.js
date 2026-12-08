@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const { User } = require('../models');
 const { verifyToken } = require('../utils/jwt');
+const { effectivePermissions } = require('../permissions/resolver');
 
 const RANK = { pledge: 1, brother: 2, admin: 3 };
 
@@ -13,18 +14,20 @@ const authenticate = async (req, res, next) => {
 
   try {
     const user = await User.findOne({ _id: decoded.id, isActive: true, password: { $exists: true } })
-      .select('email role alumniEditor pledgeEd owner tokenVersion')
+      .select('email role alumniEditor pledgeEd owner tokenVersion directory.directorships')
       .lean();
     if (!user || (decoded.v || 0) !== (user.tokenVersion || 0)) {
       return res.status(401).json({ error: true, message: 'Please sign in again.' });
     }
+    const permissions = await effectivePermissions(user);
     req.user = {
       id: String(user._id),
       email: user.email,
       role: user.role,
-      canEditAlumni: user.role === 'admin' || Boolean(user.alumniEditor),
-      canPledgeEd: user.role === 'admin' || Boolean(user.pledgeEd),
+      canEditAlumni: permissions.has('alumni.edit'),
+      canPledgeEd: permissions.has('pledgeEd.dashboards'),
       isOwner: user.role === 'admin' && Boolean(user.owner),
+      permissions,
     };
     next();
   } catch (error) {

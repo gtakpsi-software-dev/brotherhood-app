@@ -5,6 +5,7 @@ const { generateToken } = require('../utils/jwt');
 const { EMAIL } = require('../utils/roster');
 const { canSend, sendCode } = require('../utils/mailer');
 const { photoUrl } = require('../utils/photoUrl');
+const { effectivePermissions } = require('../permissions/resolver');
 
 const BCRYPT_COST = 12;
 const DUMMY_HASH = bcrypt.hashSync('timing-equalizer', BCRYPT_COST);
@@ -35,21 +36,25 @@ const ELIGIBLE = {
 
 const field = (body, key) => (typeof body[key] === 'string' ? body[key].trim() : '');
 
-const account = (user) => ({
-  id: user._id,
-  email: user.email,
-  firstName: user.firstName,
-  lastName: user.lastName,
-  role: user.role,
-  canEditAlumni: user.role === 'admin' || Boolean(user.alumniEditor),
-  pledgeEd: Boolean(user.pledgeEd),
-  canPledgeEd: user.role === 'admin' || Boolean(user.pledgeEd),
-  isOwner: user.role === 'admin' && Boolean(user.owner),
-  photoUrl: photoUrl(user)
-});
+const account = async (user) => {
+  const permissions = await effectivePermissions(user);
+  return {
+    id: user._id,
+    email: user.email,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    role: user.role,
+    canEditAlumni: permissions.has('alumni.edit'),
+    pledgeEd: Boolean(user.pledgeEd),
+    canPledgeEd: permissions.has('pledgeEd.dashboards'),
+    canPledgeProgram: user.role !== 'pledge' && (permissions.has('pledgeProgram.manage') || permissions.has('pledgeEd.dashboards')),
+    isOwner: user.role === 'admin' && Boolean(user.owner),
+    photoUrl: photoUrl(user)
+  };
+};
 
-const session = (user) => ({
-  user: account(user),
+const session = async (user) => ({
+  user: await account(user),
   token: generateToken({ id: user._id.toString(), email: user.email, role: user.role, tokenVersion: user.tokenVersion })
 });
 
@@ -173,7 +178,7 @@ const finishSignup = async (req, res) => {
     );
     if (!user) return res.status(409).json({ error: true, message: 'You already have an account. Sign in instead.' });
 
-    res.status(201).json({ error: false, message: 'Registration successful.', data: session(user) });
+    res.status(201).json({ error: false, message: 'Registration successful.', data: await session(user) });
   } catch (error) {
     console.error('Registration error:', error);
     res.status(500).json({ error: true, message: 'Error during registration.' });
@@ -198,7 +203,7 @@ const finishReset = async (req, res) => {
     );
     if (!user) return res.status(400).json({ error: true, message: BAD_CODE });
 
-    res.status(200).json({ error: false, message: 'Password updated.', data: session(user) });
+    res.status(200).json({ error: false, message: 'Password updated.', data: await session(user) });
   } catch (error) {
     console.error('Password reset error:', error);
     res.status(500).json({ error: true, message: 'Error resetting password.' });
@@ -229,7 +234,7 @@ const login = async (req, res) => {
       return res.status(403).json({ error: true, message: 'Your access has been removed. Ask an officer if this is a mistake.' });
     }
 
-    res.status(200).json({ error: false, message: 'Login successful.', data: session(user) });
+    res.status(200).json({ error: false, message: 'Login successful.', data: await session(user) });
   } catch (error) {
     console.error('Login error:', error);
     res.status(500).json({ error: true, message: 'Error during login.' });
@@ -252,7 +257,7 @@ const getCurrentUser = async (req, res) => {
     if (!user) {
       return res.status(404).json({ error: true, message: 'User not found.' });
     }
-    res.status(200).json({ error: false, data: account(user) });
+    res.status(200).json({ error: false, data: await account(user) });
   } catch (error) {
     console.error('Get current user error:', error);
     res.status(500).json({ error: true, message: 'Error retrieving user profile.' });
