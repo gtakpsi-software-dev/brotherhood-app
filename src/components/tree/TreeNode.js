@@ -60,7 +60,7 @@ export default function TreeNode({ node, x, y, dot, me, match, dim, onOpen }) {
       <span className="mt-0.5 line-clamp-1 max-w-full text-[11px] text-muted">
         {[pc && `PC ${pc}`, node.type === "alum" ? node.detail : null].filter(Boolean).join(" · ") || node.detail || ""}
       </span>
-      <span className={`mt-1 rounded-full px-2 py-px text-[9.5px] uppercase tracking-[0.12em] ${style.tag}`}>{me ? "You" : style.label}</span>
+      <span className={`mt-1 rounded-full py-1 pr-2 pl-[calc(0.5rem+0.12em)] text-[9.5px] leading-none uppercase tracking-[0.12em] [text-box:trim-both_cap_alphabetic] ${style.tag}`}>{me ? "You" : style.label}</span>
     </button>
   );
 }
