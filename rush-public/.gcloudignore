@@ -1,0 +1,7 @@
+.gcloudignore
+node_modules/
+test/
+.env
+.env.*
+*.log
+README.md

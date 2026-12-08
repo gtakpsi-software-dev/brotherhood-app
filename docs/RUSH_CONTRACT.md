@@ -1,0 +1,125 @@
+# Rush contract: intake database and rush-public API
+
+Shared by three codebases: `rush-public/` (rushee API), `rush-web/` (rushee site) and `backend/src/rush/` (brother side). Field names here are exact. See RUSH_PLAN.md for the why.
+
+## Intake database
+
+Database name from `RUSH_DB_NAME`, default `rush_public`. rush-public reads and writes all of it. brothers-api reaches it with `mongoose.connection.useDb(RUSH_DB_NAME, { useCache: true })`, writes `season` and `pisslots`, reads `registrations` and photos, writes only `registrations.pisAssigned` and `registrations.pisReopenedAt`, and deletes everything at season close.
+
+### `season` (single document, `_id: 'current'`; absent = no rush open)
+
+```
+{
+  _id: 'current',
+  seasonId: String,              // resume_db rushseasons _id as hex
+  name: String,                  // "Spring 2027"
+  status: 'open' | 'closed',     // closed = read-only for rushees
+  timezone: 'America/New_York',
+  registrationOpensAt: Date,
+  registrationClosesAt: Date,
+  nights: [{ id: String, name: String, startsAt: Date, endsAt: Date, location: String, details: String }],
+  form: {
+    majors: [String],            // UI adds "Other" with free text
+    classYears: [String],
+    pronouns: [String],
+    exposure: [String]
+  },
+  pis: {
+    intro: String,
+    locationText: String,
+    rescheduleCutoffHours: Number,   // slots starting sooner than this can't be added to availability
+    flexWindowMinutes: Number,       // 30
+    availabilityClosesAt: Date | null  // after this rushees can't change availability; null = until assigned
+  },
+  contactEmail: String,
+  version: Number,               // bumped on every publish
+  publishedAt: Date
+}
+```
+
+### `pisslots`
+
+```
+{ _id: ObjectId, seasonId: String, startsAt: Date, endsAt: Date, capacity: Number, booked: Number, closed: Boolean, fallback: Boolean }
+```
+Indexes: `{ seasonId: 1, startsAt: 1 }` unique. `fallback` slots are hidden until the rushee taps "I can't make any of these times" (the old app's hidden Monday). Rushees no longer book slots: they mark every slot they can make, and the brother side builds the schedule. `capacity` is how many rushees the scheduler may place in the slot. `booked` is written only by brothers-api, as an informational count of interviews scheduled in the slot; rush-public never reads or writes it. brothers-api deletes a slot only when no interview is scheduled in it.
+
+### `registrations`
+
+```
+{
+  _id: ObjectId,
+  seasonId: String,
+  email: String,                 // lowercased, from the verified token only
+  firstName: String,             // 1-60
+  lastName: String,              // 1-60
+  pronouns: String,              // from form.pronouns or ''
+  phone: String,                 // 10 digits, stored digits only
+  housing: String,               // 1-100
+  major: String,                 // 1-80
+  classYear: String,             // from form.classYears
+  exposure: String,              // from form.exposure
+  photo: { fileId: ObjectId, contentType: String, updatedAt: Date } | null,
+  pis: { availability: [ObjectId], flexWindow: Boolean, updatedAt: Date } | null,   // written by rush-public
+  pisAssigned: { startsAt: Date, endsAt: Date, locationText: String, publishedAt: Date } | null,   // written only by brothers-api
+  pisReopenedAt: Date | null,    // written only by brothers-api: a PIS manager let this rushee change availability again
+  checkinToken: String,          // 22-char base64url of 16 random bytes
+  createdAt: Date,
+  updatedAt: Date
+}
+```
+Indexes: `{ seasonId: 1, email: 1 }` unique, `{ checkinToken: 1 }` unique, `{ updatedAt: 1 }`.
+
+### Photos
+
+GridFS bucket `rushphotos`. JPEG, PNG or WebP by magic bytes, at most 400 KB (the site downscales to about 600 px JPEG first). Replacing deletes the old file.
+
+### Internal to rush-public
+
+`emailcodes` `{ email, codeHash, expiresAt, attempts, lastSentAt }` (TTL on expiresAt) and `ratecounters` `{ key, count, expiresAt }` (TTL).
+
+## rush-public HTTP API
+
+Base path `/v1`. JSON. Errors are `{ error: true, message }` with a human sentence safe to show rushees. Auth is `Authorization: Bearer <jwt>`: HS256, secret `RUSH_JWT_SECRET`, `aud: 'rush'`, `iss: 'rush-public'`, `sub: <email>`, 14-day expiry. Bodies are zod `.strict()`; unknown fields are 400.
+
+| Method and path | Auth | Request | Response |
+|---|---|---|---|
+| `GET /health` | none | | `ok` |
+| `GET /v1/season` | none | | `{ season: <season minus seasonId> or null, emailDomains: [String], now }` |
+| `POST /v1/auth/code` | none | `{ email }` | 400 if the address isn't on an allowed domain (production: `gatech.edu`); otherwise `202 { ok: true }` whether or not anything was sent |
+| `POST /v1/auth/verify` | none | `{ email, code }` | `{ token, registered: Boolean }` |
+| `GET /v1/me` | rushee | | `{ email, registration: <registration view> or null }` |
+| `POST /v1/me` | rushee | profile fields | `201 { registration }`; 409 if one exists; 403 if the window is closed |
+| `PATCH /v1/me` | rushee | any subset of profile fields | `{ registration }`; 403 after `registrationClosesAt` or when status is closed |
+| `PUT /v1/me/photo` | rushee | multipart field `photo` | `{ registration }` |
+| `GET /v1/me/photo` | rushee | | image bytes, `Cache-Control: private, no-store` |
+| `GET /v1/pis/slots` | rushee | | `{ slots: [{ id, startsAt, endsAt, available, fallback }] }` (no counts; `available` = not closed and starts after now + cutoff) |
+| `PUT /v1/me/pis/availability` | rushee, registered | `{ slotIds: [String], flexWindow }` | `{ registration }`; 400 if a slot is unknown, from another season, closed or inside the cutoff; 403 when availability is locked |
+| `DELETE /v1/me` | rushee | | `{ ok: true }` (registration, photo and availability erased) |
+
+Profile fields: `firstName, lastName, pronouns, phone, housing, major, classYear, exposure`.
+
+Registration view (what `/me` returns): every registration field except `_id`, `seasonId`, `photo.fileId`, `pisReopenedAt`; plus `hasPhoto: Boolean` and `pisEditable: Boolean`. `pis.availability` is a list of slot id strings. `checkinToken` is included so the site can draw the QR.
+
+Availability rules:
+- `slotIds` holds 0 to 100 ids and `flexWindow` is required; an empty list clears availability (`pis` becomes null). Every id must be a slot of the current season that is not closed and starts after now + `rescheduleCutoffHours`. `fallback` slots are allowed.
+- `pisEditable` is true when the season is open and either a PIS manager reopened the rushee (`pisReopenedAt` set and no `pisAssigned`), or the rushee has no `pisAssigned` and `availabilityClosesAt` is null or still ahead. Otherwise `PUT /v1/me/pis/availability` is 403. The write is conditional on `pisAssigned` and `pisReopenedAt` being unchanged since the read; if a publish or reopen lands in between it is 409.
+- `pisAssigned` is the time the PIS manager published. Reopening clears it; the next publish sets it again, which locks availability.
+
+Rules:
+- Email codes: 6 digits from `crypto.randomInt`, stored as HMAC-SHA256 with `RUSH_CODE_KEY`, valid 10 minutes, 5 wrong tries burns the code, 60 s resend cooldown, 5 per hour per email, daily global cap `RUSH_MAIL_DAILY_CAP` (default 400). Optional `RUSH_EMAIL_DOMAINS` (comma list) restricts addresses; empty allows any.
+- Mail: nodemailer Gmail with `GMAIL_USER` and `GMAIL_APP_PASSWORD`. Without them and with `NODE_ENV !== 'production'`, log the code to the console instead.
+- Rate limits: per IP in memory (`express-rate-limit`), per email and global in `ratecounters`. See RUSH_PLAN.md §6 for numbers.
+- `helmet`, CORS allowlist from `RUSH_WEB_ORIGINS`, `express.json({ limit: '20kb' })`, `trust proxy` 1, no stack traces in responses.
+- No route takes a registration id or returns a slot's count. Everything is "me".
+
+## QR check-in
+
+`rush-web` draws a QR for `${NEXT_PUBLIC_CHECKIN_BASE}${checkinToken}`, where the base is `https://brothers.gtakpsi.org/rush/checkin/`. The token means nothing without a brother session.
+
+## Default form lists (seeded into new seasons by the brother side)
+
+- **classYears:** First, Second, Third, Fourth, Fifth+
+- **pronouns:** he/him, she/her, they/them
+- **exposure:** Friend or relative in GT AKPsi; Friend or relative NOT in GT AKPsi; Instagram Account; Instagram Ad; GT 1000/2000 Advertisement; Email Newsletter; Canvas Announcement; TikTok; LinkedIn; Reddit; Email; Flyer Found on Campus; Via Another Organization; AKPsi Website/Online Search; Virtual Information Session; Resume Blitz; Fall Org Fair; Interest Night; Scheller Org Fair; Tabling Event
+- **majors:** Aerospace Engineering; Applied Languages and Intercultural Studies; Architecture; Biochemistry; Biology; Biomedical Engineering; Business Administration; Chemical and Biomolecular Engineering; Chemistry; Civil Engineering; Computational Media; Computer Engineering; Computer Science; Earth and Atmospheric Sciences; Economics; Economics and International Affairs; Electrical Engineering; Environmental Engineering; Global Economics and Modern Languages; History, Technology, and Society; Industrial Design; Industrial Engineering; International Affairs; International Affairs and Modern Languages; Literature, Media, and Communication; Materials Science and Engineering; Mathematics; Mechanical Engineering; Nuclear and Radiological Engineering; Neuroscience; Physics; Psychology; Public Policy

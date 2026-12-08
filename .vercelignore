@@ -5,3 +5,5 @@ docs
 .env.*
 !.env.example
 .next
+rush-web
+rush-public
