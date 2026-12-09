@@ -10,7 +10,7 @@ const compat = new FlatCompat({
 });
 
 const eslintConfig = [
-  { ignores: ["rush-web/**", "rush-public/**"] },
+  { ignores: ["rush-web/**", "rush-public/**", "tools/**"] },
   ...compat.extends("next/core-web-vitals"),
 ];
 

@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rush Sim</title>
+<style>
+:root {
+  --bg: #f5f6f8; --panel: #ffffff; --ink: #1c2230; --muted: #5d6677; --line: #dde1e8;
+  --accent: #1f4e8c; --accent-ink: #ffffff; --ok: #1d7a46; --warn: #a45f00; --bad: #b3261e; --chip: #eef1f6;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #12151b; --panel: #1b2029; --ink: #e6e9ef; --muted: #9aa3b2; --line: #2c3341; --accent: #6ea0e6; --accent-ink: #0d1117; --ok: #4cc287; --warn: #e0a040; --bad: #f07167; --chip: #232a36; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+header { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+header h1 { font-size: 17px; margin: 0; }
+.chip { background: var(--chip); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--muted); }
+.chip b { color: var(--ink); font-weight: 600; }
+.badge { border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
+.badge.ok { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.badge.bad { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; padding: 16px; }
+@media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; align-content: start; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.card h2 { font-size: 14px; margin: 0 0 2px; display: flex; justify-content: space-between; gap: 8px; }
+.card h2 .n { color: var(--muted); font-weight: 500; }
+.card p { margin: 0 0 8px; color: var(--muted); font-size: 12.5px; }
+.row { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--chip); color: var(--ink); border-radius: 7px; padding: 5px 10px; cursor: pointer; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.running { background: color-mix(in srgb, var(--warn) 22%, var(--panel)); border-color: var(--warn); }
+button.danger { border-color: var(--bad); color: var(--bad); background: transparent; }
+button:disabled { opacity: .5; cursor: default; }
+label.inline { display: inline-flex; gap: 4px; align-items: center; font-size: 12.5px; color: var(--muted); }
+input[type=number], select { width: 76px; font: inherit; font-size: 12.5px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+select { width: auto; }
+.toggle { display: flex; gap: 6px; align-items: center; font-size: 12.5px; margin: 4px 0; }
+.code { font: 600 22px var(--mono); letter-spacing: 3px; }
+aside { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+#log { height: 520px; overflow: auto; font: 12px/1.5 var(--mono); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+#log div { white-space: pre-wrap; word-break: break-word; }
+#log .warn { color: var(--warn); } #log .error { color: var(--bad); } #log .ok { color: var(--ok); }
+#log time { color: var(--muted); margin-right: 6px; }
+.tasks .t { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+.tasks .t:first-of-type { border-top: 0; }
+.tasks small { color: var(--muted); display: block; }
+.wide { padding: 0 16px 24px; display: grid; gap: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+#stats td:first-child { white-space: normal; word-break: break-all; }
+td.hot { color: var(--bad); font-weight: 600; }
+.tablewrap { overflow-x: auto; }
+.warns li { color: var(--warn); }
+.limits th, .limits td { text-align: left; white-space: normal; vertical-align: top; }
+.limits td:first-child { white-space: nowrap; }
+.st-ok { color: var(--ok); font-weight: 600; } .st-trips { color: var(--bad); font-weight: 600; } .st-n\/a { color: var(--muted); }
+.problems { color: var(--bad); margin: 0; padding-left: 18px; }
+.muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rush sim</h1>
+  <span id="safety" class="badge">checking…</span>
+  <span class="chip">brother API <b id="t-brother">…</b></span>
+  <span class="chip">rush-public <b id="t-rush">…</b></span>
+  <span class="chip">db <b id="t-db">…</b></span>
+  <span class="chip">season <b id="w-season">none</b></span>
+  <span class="chip">rushees <b id="w-registered">0</b></span>
+  <span class="chip">brothers <b id="w-brothers">0</b></span>
+  <span class="chip">pledges <b id="w-pledges">0</b></span>
+</header>
+<ul id="problems" class="problems"></ul>
+
+<div class="layout">
+  <div class="cards">
+    <div class="card">
+      <h2>Setup <span class="n">1</span></h2>
+      <p>Accounts in the database, feature switches on for everyone, then the season through the API: nights, PIS window, rubric, form, bid committee, publish.</p>
+      <div class="row"><button class="primary" data-action="setup">Run setup</button><button data-action="owner-code">Code for my rushee tab</button></div>
+      <div id="owner-code" class="muted"></div>
+    </div>
+
+    <div class="card">
+      <h2>Registration wave <span class="n">2</span></h2>
+      <p>Rushees verify through rush-public with a code the sim writes itself, register, then upload an initials photo.</p>
+      <div class="row">
+        <label class="inline">rushees <input type="number" data-param="count" data-global="rushees" min="1" max="2000"></label>
+        <label class="inline">over <input type="number" data-param="windowSec" data-global="registrationWindowSec" min="0" max="3600"> s</label>
+      </div>
+      <div class="row"><button class="primary" data-action="register">Start wave</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Open nights <span class="n">3</span></h2>
+      <p>Moves the night to now, door brothers check rushees in by token (some by name), brothers comment and rate, then comments are released to bid committee.</p>
+      <div class="row"><label class="inline">night lasts <input type="number" data-global="nightWindowSec" min="30" max="7200"> s</label></div>
+      <div class="row"><button class="primary" data-action="night1">Run Night 1</button><button class="primary" data-action="night2">Run Night 2</button></div>
+      <div class="row"><button data-action="revise">Authors revise flagged comments</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Bid committee night <span class="n">4</span></h2>
+      <p>Two rooms for tonight. Sim members watch their room and vote on quick votes. A sim lead works through the list.</p>
+      <div class="row">
+        <label class="inline">stage <select data-param="stage"><option value="open">open nights</option><option value="pis">PIS</option><option value="closed">closed night</option></select></label>
+        <button data-action="rooms">Set up rooms</button>
+      </div>
+      <label class="toggle"><input type="checkbox" data-toggle="ownerLeadsGroup1"> my brother account leads Bid Comm 1</label>
+      <div class="row"><button data-action="members" data-service>Members watch rooms</button></div>
+      <label class="toggle"><input type="checkbox" data-toggle="fastBidcom"> fast: members vote within 0.2 to 1 s and the sim lead doesn't pause</label>
+      <div class="row">
+        <label class="inline">up to <input type="number" data-param="limit" value="15" min="1" max="500"> rushees</label>
+        <button data-action="lead2">Bid Comm 2 lead works</button><button data-action="lead1">Bid Comm 1 lead works</button>
+      </div>
+      <div class="row"><button data-action="flags">Flag vague or inconsistent comments</button></div>
+      <div class="row"><button data-action="invites-pis">Mark PIS invites by score</button><button data-action="publish-pis">Publish PIS invites</button></div>
+      <label class="toggle"><input type="checkbox" data-toggle="simPublishesInvites"> sim publishes invites after marking</label>
+    </div>
+
+    <div class="card">
+      <h2>PIS <span class="n">5</span></h2>
+      <p>Invited rushees pick times on rush-public, brothers enter availability, the schedule is built and published, interviewers fill the shared sheets under leases.</p>
+      <div class="row"><button data-action="pis-rushees">Rushees pick times</button><button data-action="pis-brothers">Brothers' availability</button></div>
+      <label class="toggle"><input type="checkbox" data-toggle="simBuildsPisSchedule"> sim builds and publishes the schedule</label>
+      <div class="row"><button data-action="pis-schedule">Build + publish schedule</button><button class="primary" data-action="pis-interviews">Interviewers fill sheets</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Closed night <span class="n">6</span></h2>
+      <p>Invites by score and PIS, then the night: invited rushees plus a few walk-ins (they show the "not invited" warning), comments, release.</p>
+      <div class="row"><button data-action="invites-closed">Mark closed night invites</button><button data-action="publish-closed">Publish them</button></div>
+      <div class="row"><button class="primary" data-action="closed-night">Run Closed Night</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Sorting <span class="n">7</span></h2>
+      <p>Cards go to In (avg ≥ 3.6), Mid (≥ 2.8) or Out. About one in eight stays where it is for you to move.</p>
+      <div class="row"><button class="primary" data-action="sorting">Place cards</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Bid vote <span class="n">8</span></h2>
+      <p>You run it from your admin tab. Sim brothers poll /vote/state like phones and vote when a ballot opens. Reveal and finalize stay with you.</p>
+      <div class="row"><button class="primary" data-action="voters" data-service>Brothers poll + vote</button><button data-action="headcount">Set headcount</button></div>
+      <div class="row"><label class="inline">votes land within <input type="number" data-global="voteDelayMaxSec" min="2" max="120"> s</label></div>
+      <label class="toggle"><input type="checkbox" data-toggle="autoRunVote"> auto-run: sim opens and closes bid ballots</label>
+      <div class="row"><label class="inline">each ballot open <input type="number" data-global="autoRunVoteSec" min="5" max="600"> s</label><button data-action="autorun" data-service>Auto-run</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Close + pledges <span class="n">9</span></h2>
+      <p id="close-note">Season close comes from the other branch. Check whether this API has it.</p>
+      <div class="row"><button data-action="close-check">Check close routes</button><button data-action="convert">Convert</button><button data-action="purge">Purge</button></div>
+      <label class="toggle"><input type="checkbox" data-param="skipConvert"> purge without converting (test season)</label>
+      <div class="row"><label class="inline">up to <input type="number" data-param="count" value="25" min="1" max="300"></label><button data-action="seed-pledges">Seed pledges directly</button><button data-action="claim">Claim pledge accounts</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Pledge program <span class="n">10</span></h2>
+      <p>Create tasks as pledge ed in your admin tab; sim pledges hand them in. AI summaries stay your button.</p>
+      <div class="row"><button data-action="program-setup">Semester, 1:1 week, points</button><button data-action="sample-tasks">Sample tasks</button></div>
+      <div class="row"><button class="primary" data-action="pledges" data-service>Pledges work on tasks</button><button data-action="one-on-ones">Brothers log 1:1s</button></div>
+      <div class="row"><button data-action="session">Start feedback session</button><button data-action="scribes" data-service>Scribes type</button></div>
+      <label class="toggle"><input type="checkbox" data-toggle="simMovesSessionPledge"> sim moves the session to the next pledge every 45 s</label>
+      <div class="row"><button data-action="mock-round">Mock round, random pairs</button><button data-action="mock-feedback">Brothers send feedback</button></div>
+      <div class="row"><button data-action="event">Chapter event QR check-in</button><button data-action="adjust">Manual points</button></div>
+    </div>
+
+    <div class="card">
+      <h2>Load bursts</h2>
+      <p>Measured on their own. Warns when p95 is over 1 s or anything returns 5xx.</p>
+      <div class="row"><button data-action="burst-vote">All brothers vote in 10 s</button><button data-action="burst-register">Rushees register in 2 min</button></div>
+      <div class="row"><button data-action="burst-home">Everyone opens rush home</button><label class="inline"><input type="number" data-param="minutes" value="5" min="1" max="30"> min</label><button data-action="burst-bidcom">Bid committee polls</button></div>
+      <div id="bursts"></div>
+    </div>
+
+    <div class="card">
+      <h2>Reset</h2>
+      <p>Wipes the sim season (purge route if it exists, then directly), sim accounts and everything they made, and restores the feature switches. Same safety checks as start-up.</p>
+      <div class="row"><button class="danger" data-action="reset" data-confirm="Wipe everything the sim created?">Wipe sim data</button></div>
+    </div>
+  </div>
+
+  <aside>
+    <div class="card tasks"><h2>Running</h2><div id="tasks" class="muted">Nothing running.</div></div>
+    <div id="log"></div>
+  </aside>
+</div>
+
+<div class="wide">
+  <div class="card">
+    <h2>Latency by endpoint <span><button data-reset-stats>Reset</button></span></h2>
+    <p id="stats-meta"></p>
+    <ul id="warnings" class="warns"></ul>
+    <div class="tablewrap"><table id="stats"><thead><tr><th>endpoint</th><th>count</th><th>p50 ms</th><th>p95 ms</th><th>max ms</th><th>4xx</th><th>429</th><th>5xx</th><th>failed</th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="card">
+    <h2>Rate limits</h2>
+    <p>Which limits this run will trip, and the env the services already read. No limit numbers have env overrides.</p>
+    <div class="tablewrap"><table class="limits" id="limits"><thead><tr><th>service</th><th>route</th><th>limit</th><th>status</th><th>override</th><th>note</th></tr></thead><tbody></tbody></table></div>
+  </div>
+</div>
+
+<script>
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const post = async (url, body) => {
+  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-rush-sim': '1' }, body: JSON.stringify(body || {}) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || res.statusText);
+  return data;
+};
+let running = new Set();
+let lastStatus = null;
+
+const paramsFor = (button) => {
+  const card = button.closest('.card');
+  const params = {};
+  card.querySelectorAll('[data-param]').forEach((el) => { params[el.dataset.param] = el.type === 'checkbox' ? el.checked : el.value; });
+  return params;
+};
+
+document.addEventListener('click', async (event) => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  try {
+    if (button.hasAttribute('data-reset-stats')) return await post('/api/stats/reset');
+    const name = button.dataset.action;
+    if (!name) return;
+    if (running.has(name)) return await post('/api/stop', { name });
+    if (button.dataset.confirm && !confirm(button.dataset.confirm)) return;
+    await post('/api/action', { name, params: paramsFor(button) });
+  } catch (error) {
+    addLog({ at: Date.now(), level: 'error', text: error.message });
+  }
+});
+
+document.addEventListener('change', async (event) => {
+  const el = event.target;
+  try {
+    if (el.dataset.toggle) await post('/api/toggles', { [el.dataset.toggle]: el.checked });
+    if (el.dataset.global) await post('/api/params', { [el.dataset.global]: el.value });
+  } catch (error) {
+    addLog({ at: Date.now(), level: 'error', text: error.message });
+  }
+});
+
+const logEl = $('#log');
+const addLog = (entry) => {
+  const stick = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 30;
+  const div = document.createElement('div');
+  div.className = entry.level;
+  div.innerHTML = `<time>${new Date(entry.at).toLocaleTimeString()}</time>${esc(entry.text)}`;
+  logEl.appendChild(div);
+  while (logEl.childElementCount > 700) logEl.firstChild.remove();
+  if (stick) logEl.scrollTop = logEl.scrollHeight;
+};
+
+const ms = (v) => (v === null || v === undefined ? '' : v);
+
+const render = (s) => {
+  if (s.error) return;
+  lastStatus = s;
+  $('#safety').textContent = s.safety.ok ? 'safety ok' : 'blocked';
+  $('#safety').className = `badge ${s.safety.ok ? 'ok' : 'bad'}`;
+  $('#problems').innerHTML = (s.safety.problems || []).map((p) => `<li>${esc(p)}</li>`).join('');
+  $('#t-brother').textContent = s.target.brotherApi;
+  $('#t-rush').textContent = s.target.rushApi;
+  $('#t-db').textContent = `${s.target.resumeDb} + ${s.target.intakeDb}`;
+  $('#w-season').textContent = s.world.season ? `${s.world.season.name} (${s.world.season.status})` : 'none';
+  $('#w-registered').textContent = s.world.registered;
+  $('#w-brothers').textContent = s.world.brothers;
+  $('#w-pledges').textContent = s.world.pledges;
+
+  running = new Set(s.tasks.map((t) => t.name));
+  document.querySelectorAll('button[data-action]').forEach((b) => {
+    const on = running.has(b.dataset.action);
+    if (!b.dataset.label) b.dataset.label = b.textContent;
+    b.classList.toggle('running', on);
+    b.textContent = on ? `Stop: ${b.dataset.label}` : b.dataset.label;
+  });
+  $('#tasks').innerHTML = s.tasks.length
+    ? s.tasks.map((t) => `<div class="t"><div>${esc(t.label)}<small>${esc(t.progress || (t.service ? 'running until stopped' : 'working'))} · ${Math.round((Date.now() - t.startedAt) / 1000)} s</small></div><button data-action="${esc(t.name)}">Stop</button></div>`).join('')
+    : 'Nothing running.';
+
+  document.querySelectorAll('[data-toggle]').forEach((el) => { if (document.activeElement !== el) el.checked = Boolean(s.toggles[el.dataset.toggle]); });
+  document.querySelectorAll('[data-global]').forEach((el) => { if (document.activeElement !== el) el.value = s.params[el.dataset.global]; });
+
+  $('#owner-code').innerHTML = s.ownerCode
+    ? `Sign in on the rushee site as <b>${esc(s.ownerCode.email)}</b> with <span class="code">${esc(s.ownerCode.code)}</span> <span class="muted">(until ${new Date(s.ownerCode.expiresAt).toLocaleTimeString()})</span>`
+    : s.target.owner.rushee ? `Rushee tab: ${esc(s.target.owner.rushee)}` : 'Set SIM_OWNER_RUSHEE_EMAIL for a rushee tab.';
+
+  const close = s.notes.close;
+  if (close) $('#close-note').textContent = close.exists ? 'Season close is available in this API.' : 'Season close is not in this API yet. Use "Seed pledges directly".';
+
+  $('#stats-meta').textContent = `${s.stats.totals.count} requests in ${s.stats.seconds} s · ${s.stats.totals.e5xx} 5xx · ${s.stats.totals.e429} rate limited · ${s.stats.totals.network} failed`;
+  $('#warnings').innerHTML = s.warnings.slice(0, 12).map((w) => `<li>${esc(w)}</li>`).join('');
+  $('#stats tbody').innerHTML = s.stats.rows
+    .map((r) => `<tr><td>${esc(r.key)}</td><td>${r.count}</td><td>${ms(r.p50)}</td><td class="${r.p95 > 1000 ? 'hot' : ''}">${ms(r.p95)}</td><td>${ms(r.max)}</td><td>${r.e4xx || ''}</td><td class="${r.e429 ? 'hot' : ''}">${r.e429 || ''}</td><td class="${r.e5xx ? 'hot' : ''}">${r.e5xx || ''}</td><td class="${r.network ? 'hot' : ''}">${r.network || ''}</td></tr>`)
+    .join('');
+  $('#limits tbody').innerHTML = s.limits
+    .map((l) => `<tr><td>${esc(l.service)}</td><td>${esc(l.route)}</td><td>${esc(l.limit)}</td><td class="st-${esc(l.status)}">${esc(l.status)}</td><td>${esc(l.override)}</td><td>${esc(l.note)}</td></tr>`)
+    .join('');
+  const bursts = Object.values(s.notes.bursts || {});
+  $('#bursts').innerHTML = bursts
+    .map((b) => {
+      const top = b.snapshot.rows.slice(0, 4).map((r) => `${esc(r.key)} p50 ${r.p50} / p95 ${r.p95} / max ${r.max}${r.e5xx ? ` · ${r.e5xx} 5xx` : ''}`).join('<br>');
+      const flag = b.warnings.length ? `<div style="color:var(--bad)">${b.warnings.map(esc).join('<br>')}</div>` : '<div style="color:var(--ok)">p95 under 1 s, no 5xx</div>';
+      return `<div style="margin-top:8px;font-size:12px"><b>${esc(b.label)}</b> <span class="muted">${esc(b.summary || '')} · ${b.snapshot.totals.count} req in ${b.snapshot.seconds} s</span>${flag}<div class="muted">${top}</div></div>`;
+    })
+    .join('');
+};
+
+const source = new EventSource('/api/events');
+source.addEventListener('log', (e) => addLog(JSON.parse(e.data)));
+source.addEventListener('status', (e) => render(JSON.parse(e.data)));
+source.onerror = () => { $('#safety').textContent = 'panel offline'; $('#safety').className = 'badge bad'; };
+</script>
+</body>
+</html>
