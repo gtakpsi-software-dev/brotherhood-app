@@ -54,7 +54,7 @@ describe('auth', () => {
 
   it('caps codes per IP per day and treats +tags as the same address', async () => {
     const ip = h.nextIp();
-    await h.models.RateCounter.create({ key: `code:ip:${ip}`, count: 30, expiresAt: new Date(Date.now() + 60 * 60 * 1000) });
+    await h.models.RateCounter.create({ key: `code:ip:${ip}`, count: 300, expiresAt: new Date(Date.now() + 60 * 60 * 1000) });
     await t.api().post('/v1/auth/code').set('X-Forwarded-For', ip).send({ email: 'ip@example.edu' }).expect(202);
     assert.equal(t.sent.length, 0);
     for (let i = 0; i < 6; i += 1) {
@@ -142,10 +142,10 @@ describe('auth', () => {
 
   it('limits code requests per IP', async () => {
     const ip = h.nextIp();
-    for (let i = 0; i < 10; i += 1) {
+    for (let i = 0; i < 100; i += 1) {
       await t.api().post('/v1/auth/code').set('X-Forwarded-For', ip).send({ email: `ip${i}@example.edu` }).expect(202);
     }
-    await t.api().post('/v1/auth/code').set('X-Forwarded-For', ip).send({ email: 'ip10@example.edu' }).expect(429);
+    await t.api().post('/v1/auth/code').set('X-Forwarded-For', ip).send({ email: 'ip100@example.edu' }).expect(429);
   });
 
   describe('tokens', () => {

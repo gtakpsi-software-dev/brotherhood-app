@@ -13,9 +13,8 @@ const pisSettingsView = (season) => {
   };
 };
 
-const invitesView = (invites, season) => {
+const invitesView = (invites) => {
   const out = {};
-  if (invites?.pis) out.pis = { publishedAt: invites.pis.publishedAt, ...pisSettingsView(season) };
   if (invites?.closedNight) {
     const night = invites.closedNight;
     out.closedNight = {
@@ -33,10 +32,9 @@ const invitesView = (invites, season) => {
 const registrationView = (registration, season) => {
   if (!registration) return null;
   const { photo } = registration;
-  const invited = invitedToPis(registration);
-  const pis = invited ? registration.pis : null;
-  const assigned = invited ? registration.pisAssigned : null;
-  const invites = invitesView(registration.invites, season);
+  const { pis } = registration;
+  const assigned = invitedToPis(registration) ? registration.pisAssigned : null;
+  const invites = invitesView(registration.invites);
   return {
     email: registration.email,
     ...Object.fromEntries(PROFILE_FIELDS.map((field) => [field, registration[field] ?? ''])),
@@ -101,6 +99,7 @@ const seasonView = (season) => {
       pronouns: list(form.pronouns),
       exposure: list(form.exposure),
     },
+    pis: pisSettingsView(season),
     contactEmail: season.contactEmail,
     version: season.version,
     publishedAt: season.publishedAt,

@@ -16,7 +16,7 @@ const BAD_CODE = 'That code is wrong or has expired. Request a new one.';
 
 const skip = (reason) => console.warn(`[auth] code not sent: ${reason}`);
 
-const SENDS_PER_IP_PER_DAY = 30;
+const SENDS_PER_IP_PER_DAY = 300;
 
 const baseAddress = (email) => email.replace(/\+[^@]*@/, '@');
 

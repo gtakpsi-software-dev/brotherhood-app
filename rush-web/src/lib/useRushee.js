@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, getToken } from "./api";
-import { withInvitePis } from "./season";
 
 export default function useRushee() {
   const router = useRouter();
@@ -37,7 +36,5 @@ export default function useRushee() {
 
   const setRegistration = useCallback((registration) => setState((current) => ({ ...current, registration })), []);
 
-  const season = useMemo(() => withInvitePis(state.season, state.registration), [state.season, state.registration]);
-
-  return { ...state, season, retry: load, setRegistration };
+  return { ...state, retry: load, setRegistration };
 }

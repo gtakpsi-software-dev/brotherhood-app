@@ -9,7 +9,7 @@ import NightsList from "./NightsList";
 import Button from "./ui/Button";
 
 const STEPS = [
-  ["Register", "Sign in with your email, fill in a short form and add a photo."],
+  ["Register", "Sign in with your email, fill in a short form, add a photo and pick times you could interview."],
   ["Come to the nights", "Meet the brothers and other rushees. Show the QR code from this site at the door."],
   ["Check your rush page", "Your schedule and anything else for you shows up there as rush goes on."],
 ];

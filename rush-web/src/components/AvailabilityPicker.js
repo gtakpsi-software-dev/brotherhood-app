@@ -32,7 +32,7 @@ export function PisIntro({ season }) {
   const closesAt = pis.availabilityClosesAt && new Date(pis.availabilityClosesAt) > new Date() ? pis.availabilityClosesAt : null;
   return (
     <div className="space-y-3 leading-relaxed text-ink-soft">
-      <p>The PIS is an interview to get to know a little more about you outside of a rush setting.</p>
+      <p>Pick every time you could interview (PIS). It&apos;s a short conversation so we can get to know you outside of a rush setting.</p>
       {pis.intro && <p className="whitespace-pre-line">{pis.intro}</p>}
       {pis.locationText && (
         <p>
@@ -41,8 +41,8 @@ export function PisIntro({ season }) {
         </p>
       )}
       <p className="text-sm">
-        The more times you pick, the easier it is to fit you in. We&apos;ll post your interview time on your rush page.
-        {closesAt && ` You can change your picks until ${fullDateTime(closesAt, season?.timezone)}.`}
+        The more times you pick, the easier scheduling is.
+        {closesAt && ` You can change them until ${fullDateTime(closesAt, season?.timezone)}.`}
       </p>
     </div>
   );
@@ -198,35 +198,27 @@ export default function AvailabilityPicker({ season, registration, onSaved, subm
         </span>
       </label>
 
-      <Notice tone="error" className="hidden sm:block">
-        {error}
-      </Notice>
-
-      <div className="contents sm:flex sm:items-center sm:gap-2 sm:border-t sm:border-line sm:pt-6">
-        <div className="sticky bottom-0 z-30 -mx-5 border-t border-line bg-paper/95 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-10px_30px_-20px_rgba(0,31,58,0.45)] backdrop-blur sm:contents">
-          {error && (
-            <p role="alert" className="mb-2 text-sm text-danger sm:hidden">
-              {error}
-            </p>
-          )}
-          <div className="flex items-center gap-3 sm:contents">
-            <p aria-live="polite" className="min-w-0 flex-1 text-[15px] text-ink-soft sm:mr-auto sm:flex-none">
-              <PickedCount count={selected.size} />
-            </p>
-            <Button type="submit" disabled={saving} className="shrink-0 sm:order-last sm:ml-2">
+      <div className="sticky bottom-0 z-30 -mx-5 border-t border-line bg-paper/95 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-10px_30px_-20px_rgba(0,31,58,0.45)] backdrop-blur sm:static sm:mx-0 sm:bg-transparent sm:px-0 sm:pt-6 sm:pb-0 sm:shadow-none sm:backdrop-blur-none">
+        {error && (
+          <p role="alert" className="mb-2 text-sm text-danger">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p aria-live="polite" className="min-w-0 flex-1 basis-full text-[15px] text-ink-soft min-[380px]:basis-auto">
+            <PickedCount count={selected.size} />
+          </p>
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            {actions.map(({ label, href, onClick }) => (
+              <TextButton key={label} href={href} onClick={onClick} disabled={href ? undefined : saving} className="whitespace-nowrap px-2.5 text-ink-soft">
+                {label}
+              </TextButton>
+            ))}
+            <Button type="submit" disabled={saving} className="ml-1 shrink-0 whitespace-nowrap">
               {saving ? "Saving..." : submitLabel}
             </Button>
           </div>
         </div>
-        {actions.length > 0 && (
-          <div className="flex justify-center gap-2 pt-3 sm:pt-0">
-            {actions.map(({ label, href, onClick }) => (
-              <TextButton key={label} href={href} onClick={onClick}>
-                {label}
-              </TextButton>
-            ))}
-          </div>
-        )}
       </div>
     </form>
   );
