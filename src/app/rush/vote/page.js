@@ -5,8 +5,11 @@ import { CheckIcon } from "@heroicons/react/24/solid";
 import { rushAPI } from "@/lib/api";
 import { errorMessage } from "@/lib/feedbackFormat";
 import ProtectedRoute from "@/components/ProtectedRoute";
+import { NotesPanel, NotesStack } from "@/components/rush/FloorNotes";
 import LiveGate from "@/components/rush/LiveGate";
+import MidStamp from "@/components/rush/MidStamp";
 import RusheePhoto from "@/components/rush/RusheePhoto";
+import useFloorNotes from "@/components/rush/useFloorNotes";
 import useVoteState from "@/components/rush/useVoteState";
 import { bidResult, fullName, inCloudResult, inCloudState, pledgeClassTitle, plural, progressText } from "@/components/rush/revealText";
 import { choiceLabel, factsLine } from "@/components/rush/voteText";
@@ -97,7 +100,7 @@ function Ballot({ ballot, myVote, canVote, onVoted }) {
     setError("");
     try {
       await rushAPI.castVote(ballot.id, choice);
-      onVoted(choice);
+      onVoted(ballot.id, choice);
     } catch (err) {
       setError(errorMessage(err, "Your vote didn't go through. Try again."));
     } finally {
@@ -121,6 +124,45 @@ function Ballot({ ballot, myVote, canVote, onVoted }) {
         <p className="text-center text-base text-ink-soft">Vote now. Nobody sees how you voted.</p>
       )}
       <Choices choices={ballot.choices} myVote={myVote} busy={busy} disabled={Boolean(busy) || locked} onPick={pick} />
+      <Notice tone="error">{error}</Notice>
+    </div>
+  );
+}
+
+function MidButton({ state }) {
+  const { floor, version } = state;
+  const key = `${floor.id}:${version}`;
+  const [tapped, setTapped] = useState(null);
+  const [error, setError] = useState("");
+  const called = state.myMidCall || tapped === key;
+
+  const call = async () => {
+    if (called) return;
+    setTapped(key);
+    setError("");
+    try {
+      await rushAPI.callMid(floor.id);
+    } catch (err) {
+      setTapped(null);
+      setError(errorMessage(err, "Your mid didn't go through. Try again."));
+    }
+  };
+
+  return (
+    <div className="space-y-2 border-t border-line pt-4">
+      <button
+        type="button"
+        onClick={call}
+        disabled={called}
+        aria-pressed={called}
+        className={`flex min-h-20 w-full items-center justify-center gap-2 rounded-[22px] font-display text-2xl uppercase tracking-[0.12em] transition ${
+          called ? "border border-line bg-mist text-muted" : "bg-navy text-paper active:brightness-95"
+        }`}
+      >
+        {called && <CheckIcon className="h-6 w-6" aria-hidden />}
+        {called ? "Mid called" : "Mid"}
+      </button>
+      <p className="text-sm text-muted">{called ? "The runner sees how many brothers called mid, never who." : "Tap if this rushee should go to Mid cloud. Nobody sees who tapped."}</p>
       <Notice tone="error">{error}</Notice>
     </div>
   );
@@ -208,10 +250,12 @@ function Floor({ state, onVoted }) {
     );
   }
   if (floor) {
+    const callable = state.midOpen && state.canVote;
     return (
-      <div className={`${panel} space-y-5`}>
+      <div className={`${panel} space-y-5 ${callable ? "pb-5" : ""}`}>
         <Rushee rushee={floor} />
-        <p className="text-base text-muted">On the floor. Waiting for a motion.</p>
+        <p className="text-base text-muted">{callable ? "On the floor. Waiting for a mid or the next rushee." : "On the floor. Waiting for a motion."}</p>
+        {callable && <MidButton state={state} />}
       </div>
     );
   }
@@ -229,19 +273,30 @@ function Floor({ state, onVoted }) {
 }
 
 function VoteScreen({ live }) {
-  const { state, error, setMyVote } = useVoteState();
+  const { state, error, skew, setMyVote } = useVoteState();
+  const notes = useFloorNotes(state);
+  const wide = "lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:gap-8 lg:px-8";
 
   return (
-    <div className="mx-auto w-full max-w-md flex-1 px-4 pb-10 pt-4">
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold-deep">Rush · {live.season.name}</p>
-          <h1 className="font-display text-xl uppercase tracking-[0.12em] text-ink">Bid vote</h1>
+    <div className={`mx-auto w-full max-w-md flex-1 px-4 pb-10 pt-4 ${notes ? wide : ""}`}>
+      <div className="min-w-0">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold-deep">Rush · {live.season.name}</p>
+            <h1 className="font-display text-xl uppercase tracking-[0.12em] text-ink">Bid vote</h1>
+          </div>
+          {state?.canRun && <Button href="/rush/vote/run" size="sm" variant="outline">Run</Button>}
         </div>
-        {state?.canRun && <Button href="/rush/vote/run" size="sm" variant="outline">Run</Button>}
+        {error && <Notice tone="error" className="mb-3">{error}</Notice>}
+        {state ? <Floor state={state} onVoted={setMyVote} /> : !error && <Spinner />}
+        {notes && <NotesStack key={notes.floorId} season={live.season} notes={notes} className="mt-4 lg:hidden" />}
       </div>
-      {error && <Notice tone="error" className="mb-3">{error}</Notice>}
-      {state ? <Floor state={state} onVoted={setMyVote} /> : !error && <Spinner />}
+      <MidStamp lastMid={state?.lastMid} skew={skew} />
+      {notes && (
+        <div className="hidden lg:sticky lg:top-[calc(var(--header-h)+1rem)] lg:flex lg:max-h-[calc(100dvh-var(--header-h)-2rem)] lg:flex-col">
+          <NotesPanel key={notes.floorId} season={live.season} notes={notes} className="flex-1" />
+        </div>
+      )}
     </div>
   );
 }

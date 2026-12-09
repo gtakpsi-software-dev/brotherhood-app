@@ -1,20 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { rushAPI } from "@/lib/api";
 import { errorMessage } from "@/lib/feedbackFormat";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Hero from "@/components/feedback/Hero";
+import { NotesFold } from "@/components/rush/FloorNotes";
 import Headcount from "@/components/rush/Headcount";
 import LiveGate from "@/components/rush/LiveGate";
 import RunFloor from "@/components/rush/RunFloor";
 import RunQueue from "@/components/rush/RunQueue";
+import useFloorNotes from "@/components/rush/useFloorNotes";
 import useVoteState from "@/components/rush/useVoteState";
 import Button from "@/components/ui/Button";
 import Notice from "@/components/ui/Notice";
 import Spinner from "@/components/ui/Spinner";
 
 const RUN_ONLY = { title: "Run the vote", description: "Only the VPO or EVP runs the bid vote. Your voting screen is at Rush, Vote." };
+
+const MID_BEAT_MS = 1750;
+const CLOSED_BEAT_MS = 1600;
 
 const storageKey = (seasonId) => `rush-vote-passed:${seasonId}`;
 
@@ -55,49 +60,87 @@ function useQueue(boardVersion) {
 
 function Runner({ live }) {
   const seasonId = live.season.id;
-  const { state, error, skew, apply } = useVoteState();
+  const { state, latest, error, skew, apply } = useVoteState();
+  const notes = useFloorNotes(state);
   const { queue, error: queueError } = useQueue(state?.boardVersion);
   const [passed, setPassed] = useState(() => new Set());
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const passedRef = useRef(passed);
+  const queueRef = useRef(queue);
+  const busyRef = useRef(false);
+  const advanceTimer = useRef(null);
+  queueRef.current = queue;
 
-  useEffect(() => setPassed(readPassed(seasonId)), [seasonId]);
+  useEffect(() => {
+    passedRef.current = readPassed(seasonId);
+    setPassed(passedRef.current);
+  }, [seasonId]);
+  useEffect(() => () => clearTimeout(advanceTimer.current), []);
 
-  const pass = (card) => {
-    if (!card) return;
-    setPassed((current) => {
-      const next = new Set(current).add(`${card.id}:${card.column}`);
-      writePassed(seasonId, next);
-      return next;
-    });
+  const savePassed = (change) => {
+    const updated = new Set(passedRef.current);
+    change(updated);
+    passedRef.current = updated;
+    writePassed(seasonId, updated);
+    setPassed(updated);
   };
 
-  const order = useMemo(() => (queue ? queue.columns.flatMap((c) => c.cards) : []), [queue]);
-  const next = order.find((c) => c.id !== state?.floor?.id && !passed.has(`${c.id}:${c.column}`)) || null;
+  const pass = (card) => card && savePassed((set) => set.add(`${card.id}:${card.column}`));
+  const unpass = (card) => card && savePassed((set) => set.delete(`${card.id}:${card.column}`));
+
+  const nextAfter = (current, passedSet) =>
+    (queueRef.current ? queueRef.current.columns.flatMap((c) => c.cards) : []).find((c) => c.id !== current?.floor?.id && !passedSet.has(`${c.id}:${c.column}`)) || null;
+
+  const next = nextAfter(state, passed);
 
   const act = async (kind, arg) => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
+    clearTimeout(advanceTimer.current);
     setBusy(true);
     setNotice("");
-    const ballotId = state.ballot?.id;
+    const current = latest.current;
+    const ballot = current.ballot;
     const calls = {
       floor: () => rushAPI.voteFloor(arg),
       mid: () => rushAPI.voteMid(arg),
+      dismiss: () => rushAPI.dismissMid(),
+      undo: () => rushAPI.voteUndo(arg),
       bid: () => rushAPI.startBallot({ kind: "bid", rusheeId: arg }),
-      open: () => rushAPI.openBallot(ballotId),
-      timer: () => rushAPI.voteTimer(ballotId, arg),
-      close: () => rushAPI.closeBallot(ballotId),
+      open: () => rushAPI.openBallot(ballot?.id),
+      timer: () => rushAPI.voteTimer(ballot?.id, arg),
+      close: () => rushAPI.closeBallot(ballot?.id),
       skip: () => rushAPI.voteSkip(),
     };
+    let beat = null;
     try {
       const { data } = await calls[kind]();
-      if (kind === "mid" || kind === "skip") pass(state.floor);
+      if (kind === "mid" || kind === "skip") pass(current.floor);
+      if (kind === "undo") unpass(data.data.floor);
       apply(data.data);
+      if (kind === "mid") beat = MID_BEAT_MS;
+      if (kind === "skip" && !ballot) beat = 0;
+      if (kind === "close" && ballot?.kind === "bid") beat = CLOSED_BEAT_MS;
     } catch (err) {
       setNotice(errorMessage(err, "That didn't work. Try again."));
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
+    if (beat !== null) advanceTimer.current = setTimeout(advance, beat);
+  };
+
+  const advance = () => {
+    const current = latest.current;
+    if (!current || current.ballot || current.floor || current.revealStarted || busyRef.current) return;
+    const card = nextAfter(current, passedRef.current);
+    if (card) act("floor", card.id);
+  };
+
+  const nameOf = (id) => {
+    const card = queue ? [...queue.columns.flatMap((c) => c.cards), ...(queue.voted || [])].find((c) => c.id === id) : null;
+    return card ? `${card.firstName} ${card.lastName}` : "";
   };
 
   const pick = (card) => {
@@ -130,10 +173,11 @@ function Runner({ live }) {
         ) : (
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
             <div className="space-y-4 lg:sticky lg:top-[calc(var(--header-h)+1.25rem)] lg:order-2">
-              <RunFloor state={state} skew={skew} busy={busy} next={next} act={act} />
+              <RunFloor state={state} skew={skew} busy={busy} next={next} act={act} nameOf={nameOf} />
               <Headcount value={state.headcount} apply={apply} />
             </div>
-            <div className="lg:order-1">
+            <div className="space-y-4 lg:order-1">
+              {notes && <NotesFold key={notes.floorId} season={live.season} notes={notes} />}
               <RunQueue queue={queue} floorId={state.floor?.id} nextId={state.floor ? null : next?.id} passed={passed} locked={locked || busy} onPick={pick} />
             </div>
           </div>

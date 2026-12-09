@@ -71,4 +71,8 @@ const revealCursor = z.discriminatedUnion(
   { error: 'Pick next, back, show or jump.' }
 );
 
-module.exports = { cast, floor, rushee, ballot, timer, headcount, revealCursor };
+const floorNotesQuery = z.strictObject({ since: z.string().regex(/^[a-f0-9]{16}$/).optional() });
+
+const stateQuery = z.strictObject({ since: z.string().regex(/^\d{1,12}(\.\d{1,12}){0,3}$/).optional() });
+
+module.exports = { cast, floor, rushee, ballot, timer, headcount, revealCursor, floorNotesQuery, stateQuery };
