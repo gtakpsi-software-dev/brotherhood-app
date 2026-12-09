@@ -8,9 +8,8 @@ export const FLAG_REASONS = [
 export const reasonLabel = (reason) => FLAG_REASONS.find((r) => r.value === reason)?.label || "Other";
 
 export const REVIEW_STATUS = {
-  none: { label: "No summary", className: "border-line bg-mist text-muted" },
-  inProgress: { label: "In progress", className: "border-gold/50 bg-gold-soft text-gold-deep" },
-  placed: { label: "Placed", className: "border-success/30 bg-success/10 text-success" },
+  none: { label: "No notes yet", className: "border-line bg-mist text-muted" },
+  inProgress: { label: "Notes started", className: "border-gold/50 bg-gold-soft text-gold-deep" },
 };
 
 export const TAG_COLORS = {

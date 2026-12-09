@@ -7,12 +7,11 @@ import { errorMessage } from "@/lib/feedbackFormat";
 import Button from "@/components/ui/Button";
 import { PillSelect } from "@/components/ui/Field";
 import { discussedFor, groupOf } from "./useBidcomRoom";
-import { QUICK_KINDS, voteHeading } from "./quickVoteText";
+import { kindsFor, voteHeading } from "./quickVoteText";
 import { timeIn } from "./rushFormat";
 
 export default function RoomControls({ season, code, room, onRoom }) {
   const [group, setGroup] = useState(null);
-  const [question, setQuestion] = useState("");
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState("");
 
@@ -23,6 +22,7 @@ export default function RoomControls({ season, code, room, onRoom }) {
   const openVote = room.votes.find((v) => v.status === "open" && v.group === acting);
   const canUndo = done && (room.canManage || (room.isLead && room.myGroup === done.group));
   const mine = groupOf(room, room.myGroup);
+  const kinds = kindsFor(room);
 
   const run = async (key, call, fallback) => {
     setBusy(key);
@@ -39,15 +39,12 @@ export default function RoomControls({ season, code, room, onRoom }) {
     }
   };
 
-  const start = async (kind) => {
-    const body = { code, kind, ...(kind === "custom" && { question: question.trim() }), ...(pickGroup && { group: acting }) };
-    if (await run(kind, () => rushAPI.startQuickVote(body), "Couldn't start the vote.")) setQuestion("");
-  };
+  const start = (kind) => run(kind, () => rushAPI.startQuickVote({ code, kind, ...(pickGroup && { group: acting }) }), "Couldn't start the vote.");
 
   return (
     <section className="space-y-3 rounded-[28px] border border-navy/15 bg-paper p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-display text-sm uppercase tracking-[0.18em] text-ink">Tonight</h2>
+        <h2 className="font-display text-sm uppercase tracking-[0.18em] text-ink">Tonight · {room.stages?.find((s) => s.key === room.stage)?.label || room.stage}</h2>
         <span className="text-xs text-muted">{mine ? `${mine.label}${mine.room ? ` · ${mine.room}` : ""}` : "Not in a group"}</span>
       </div>
       {done ? (
@@ -82,41 +79,26 @@ export default function RoomControls({ season, code, room, onRoom }) {
               Voting on {openVote.code}: {voteHeading(openVote)} · {openVote.votesIn} of {openVote.eligible} in
             </p>
           ) : (
-            <>
-              <p className="text-xs uppercase tracking-[0.12em] text-muted">Start a blind vote</p>
-              <div className="grid grid-cols-3 gap-2">
-                {QUICK_KINDS.filter((k) => k.key !== "custom").map((k) => (
-                  <button
-                    key={k.key}
-                    type="button"
-                    disabled={Boolean(busy) || Boolean(done && done.group !== acting)}
-                    onClick={() => start(k.key)}
-                    className="flex min-h-14 flex-col items-center justify-center rounded-2xl border border-navy/30 px-2 text-center text-sm font-semibold leading-tight text-navy transition-colors hover:bg-navy hover:text-paper disabled:opacity-50"
-                  >
-                    {busy === k.key ? "Starting..." : k.label}
-                    <span className="mt-0.5 text-[0.7rem] font-normal opacity-70">{k.hint}</span>
-                  </button>
-                ))}
-              </div>
-              <form
-                className="flex gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (question.trim()) start("custom");
-                }}
-              >
-                <label htmlFor="custom-question" className="sr-only">Custom yes or no question</label>
-                <input
-                  id="custom-question"
-                  value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
-                  maxLength={200}
-                  placeholder="Custom yes / no question"
-                  className="h-11 min-w-0 flex-1 rounded-full border border-line bg-paper px-4 text-base text-ink placeholder:text-muted/80 focus:border-navy focus:outline-none focus:ring-2 focus:ring-gold-bright/30 sm:text-sm"
-                />
-                <Button size="sm" type="submit" variant="outline" disabled={Boolean(busy) || !question.trim()}>Ask</Button>
-              </form>
-            </>
+            kinds.length > 0 && (
+              <>
+                <p className="text-xs uppercase tracking-[0.12em] text-muted">Start a blind vote</p>
+                <div className={`grid gap-2 ${kinds.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
+                  {kinds.map((k) => (
+                    <button
+                      key={k.key}
+                      type="button"
+                      disabled={Boolean(busy) || Boolean(done && done.group !== acting)}
+                      onClick={() => start(k.key)}
+                      className="flex min-h-14 flex-col items-center justify-center rounded-2xl border border-navy/30 px-2 text-center text-sm font-semibold leading-tight text-navy transition-colors hover:bg-navy hover:text-paper disabled:opacity-50"
+                    >
+                      {busy === k.key ? "Starting..." : k.label}
+                      <span className="mt-0.5 text-[0.7rem] font-normal opacity-70">{k.hint}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-muted">Anything else goes in the summary&rsquo;s Other section.</p>
+              </>
+            )
           )}
           {!done && (
             <Button size="sm" className="w-full" disabled={Boolean(busy) || Boolean(openVote && openVote.code === code)} onClick={() => run("done", () => rushAPI.markDiscussed(code, pickGroup ? acting : undefined), "Couldn't mark discussed.")}>

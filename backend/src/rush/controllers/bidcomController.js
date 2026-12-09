@@ -11,7 +11,7 @@ const { averages } = require('../ratings');
 const { loadBoard, findByCode, namesFor } = require('../roster');
 const { sortingOf, codeNumber } = require('../board');
 const { presentBlind, revealFor, blindOf } = require('../blind');
-const { sectionsOf, criteriaOf, BIDCOM_STAGES } = require('../sections');
+const { sectionsOf, criteriaOf, currentStage, BIDCOM_STAGES } = require('../sections');
 const { nightOf, groupLabel } = require('../meetingNight');
 const { streamFrom, IMAGE_TYPES } = require('./registrationController');
 const { eligibilityOf, pisForReview } = require('../pis');
@@ -26,11 +26,7 @@ const releasedNightIds = (season, permissions) =>
 const presentNights = (season, visible) =>
   rushNights(season).map((n) => ({ id: n.id, name: n.name, released: Boolean(n.releasedToBidcomAt), visible: visible.includes(n.id) }));
 
-const reviewStatus = (review) => {
-  if (review?.placedColumn) return 'placed';
-  const written = Object.values(review?.sections || {}).some((s) => String(s?.value || '').trim());
-  return written ? 'inProgress' : 'none';
-};
+const reviewStatus = (keys, review) => (keys.some((key) => String(review?.sections?.[key]?.value || '').trim()) ? 'inProgress' : 'none');
 
 const columnOf = (season, rushee) => {
   const columns = sortingOf(season).columns;
@@ -55,12 +51,14 @@ const listRushees = handle('Loading bid committee', async (req, res) => {
   const reveal = revealFor(req);
   const visible = releasedNightIds(season, req.permissions);
   const rows = await loadBoard(season);
-  const [comments, flags, reviews, eligible] = await Promise.all([
+  const [comments, flags, reviews, eligible, stage] = await Promise.all([
     RushComment.find({ seasonId: season._id, nightId: { $in: visible } }).select('rusheeId nightId ratings').lean(),
     RushCommentFlag.find({ seasonId: season._id, status: 'open' }).select('rusheeId commentId').lean(),
-    RushBidcomReview.find({ seasonId: season._id }).select('rusheeId sections placedColumn discussed').lean(),
+    RushBidcomReview.find({ seasonId: season._id }).select('rusheeId sections discussed').lean(),
     eligibilityOf(season),
+    currentStage(season),
   ]);
+  const stageKeys = sectionsOf(season).filter((s) => s.stage === stage && !s.invite).map((s) => s.key);
   const visibleIds = new Set(comments.map((c) => String(c._id)));
   const byRushee = groupBy(comments, 'rusheeId');
   const flagsByRushee = groupBy(flags.filter((f) => visibleIds.has(String(f.commentId))), 'rusheeId');
@@ -76,7 +74,7 @@ const listRushees = handle('Loading bid committee', async (req, res) => {
       counts: Object.fromEntries(visible.map((id) => [id, mine.filter((c) => c.nightId === id).length])),
       averages: averages(rubric, mine),
       openFlags: (flagsByRushee.get(String(rushee._id)) || []).length,
-      status: reviewStatus(reviewByRushee.get(String(rushee._id))),
+      status: reviewStatus(stageKeys, reviewByRushee.get(String(rushee._id))),
       column: columnOf(season, rushee),
       eligible: eligible(rushee._id),
       invited: { pis: Boolean(rushee.invites?.pis?.invited), closedNight: Boolean(rushee.invites?.closedNight?.invited) },
@@ -91,6 +89,7 @@ const listRushees = handle('Loading bid committee', async (req, res) => {
       columns: sortingOf(season).columns.map((c) => ({ key: c.key, label: c.label })),
       revealed: reveal,
       canReveal: req.permissions.has('rush.bidcom.manage'),
+      stage: BIDCOM_STAGES.find((s) => s.key === stage),
       criteria: criteriaOf(season),
       canEditCriteria: req.permissions.has('rush.bidcom.manage'),
       rushees: data,
@@ -133,7 +132,6 @@ const getRushee = handle('Loading rushee', async (req, res) => {
       rushee: presentBlind(season, rushee, registration, { reveal }),
       revealed: reveal,
       canReveal: req.permissions.has('rush.bidcom.manage'),
-      canConfirm: req.permissions.has('rush.bidcom.manage'),
       columns: sortingOf(season).columns.map((c) => ({ key: c.key, label: c.label })),
       nights: presentNights(season, visible),
       attendedNights: [...new Set(attendance.map((a) => a.nightId))],

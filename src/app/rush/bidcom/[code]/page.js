@@ -18,7 +18,6 @@ import IneligibleChip from "@/components/rush/IneligibleChip";
 import InviteCard from "@/components/rush/InviteCard";
 import LiveGate from "@/components/rush/LiveGate";
 import PisReview from "@/components/rush/PisReview";
-import PlacementCard from "@/components/rush/PlacementCard";
 import RatingChips from "@/components/rush/RatingChips";
 import { columnLabel, displayName, facts, reasonLabel } from "@/components/rush/bidcomText";
 import { whenIn } from "@/components/rush/rushFormat";
@@ -41,16 +40,23 @@ const FLAG_STATUS = { open: "Waiting on author", revised: "Revised", dismissed: 
 const panel = "rounded-[28px] border border-line bg-paper p-4 sm:p-5";
 const heading = "font-display text-sm uppercase tracking-[0.18em] text-ink";
 
-function useReview(code) {
+function useReview(code, roomStage) {
   const [review, setReview] = useState(null);
   const [now, setNow] = useState(() => Date.now());
   const [error, setError] = useState("");
   const rev = useRef(undefined);
   const skew = useRef(0);
   const busy = useRef(false);
+  const seenStage = useRef(null);
+  const wantedStage = useRef(roomStage);
+
+  useEffect(() => {
+    wantedStage.current = roomStage;
+  }, [roomStage]);
 
   const apply = useCallback((next) => {
     rev.current = next.rev;
+    seenStage.current = next.currentStage;
     skew.current = new Date(next.now).getTime() - Date.now();
     setNow(Date.now() + skew.current);
     setReview(next);
@@ -60,7 +66,8 @@ function useReview(code) {
     if (busy.current) return;
     busy.current = true;
     try {
-      const { data } = await rushAPI.review(code, rev.current);
+      const restage = wantedStage.current && wantedStage.current !== seenStage.current;
+      const { data } = await rushAPI.review(code, restage ? undefined : rev.current);
       if (data.data.unchanged) {
         skew.current = new Date(data.data.now).getTime() - Date.now();
         setNow(Date.now() + skew.current);
@@ -83,17 +90,17 @@ function useReview(code) {
   return { review, now, error, apply, patch };
 }
 
-function ReviewPanel({ season, code, columns, canConfirm, room, onRoom }) {
-  const { review, now, error, apply, patch } = useReview(code);
+function ReviewPanel({ season, code, room, onRoom }) {
+  const { review, now, error, apply, patch } = useReview(code, room?.stage);
   if (!review) return error ? <Notice tone="error">{error}</Notice> : <Spinner />;
-  const covered = review.sections.filter((s) => s.invite).map((s) => s.invite);
-  const missing = ["pis", "closedNight"].filter((stage) => !covered.includes(stage));
+  const invite = review.stageInvite;
+  const covered = review.sections.some((s) => s.stage === review.currentStage && s.invite === invite);
+  const missing = invite && review.invites?.[invite] && !covered ? [invite] : [];
   return (
     <div className="space-y-4">
       <RoomControls season={season} code={code} room={room} onRoom={onRoom} />
       <StageSummary season={season} code={code} review={review} now={now} error={error} onReview={apply} onInvites={(invites) => patch({ invites })} />
-      {review.invites && missing.length > 0 && <InviteCard code={code} invites={review.invites} stages={missing} onSaved={(saved) => patch({ invites: saved.invites })} />}
-      <PlacementCard season={season} code={code} columns={columns} placement={review.placement} canConfirm={canConfirm} onReview={apply} />
+      {missing.length > 0 && <InviteCard code={code} invites={review.invites} stages={missing} onSaved={(saved) => patch({ invites: saved.invites })} />}
     </div>
   );
 }
@@ -297,7 +304,7 @@ function Review({ live }) {
           <Header season={season} data={data} showNames={showNames} onToggleNames={toggleNames} />
         </div>
         <div className="lg:sticky lg:top-[calc(var(--header-h)+1.5rem)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <ReviewPanel season={season} code={data.rushee.code} columns={data.columns} canConfirm={data.canConfirm} room={room} onRoom={apply} />
+          <ReviewPanel season={season} code={data.rushee.code} room={room} onRoom={apply} />
         </div>
         <div className="space-y-5 lg:col-start-1 lg:row-start-2">
           <CriteriaCard seasonId={season.id} criteria={data.criteria} canEdit={data.canEditCriteria} />

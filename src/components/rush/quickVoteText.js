@@ -2,8 +2,9 @@ export const QUICK_KINDS = [
   { key: "move", label: "Move", hint: "In / Mid / Out" },
   { key: "pisInvite", label: "PIS invite", hint: "Yes / no" },
   { key: "closedInvite", label: "Closed night invite", hint: "Yes / no" },
-  { key: "custom", label: "Custom", hint: "Yes / no" },
 ];
+
+export const kindsFor = (room) => QUICK_KINDS.filter((k) => room?.kinds?.includes(k.key)).map((k) => (k.key === "move" && room.stage === "closed" ? { ...k, hint: "Final cloud" } : k));
 
 const STYLES = {
   yes: "bg-navy text-paper",
@@ -15,7 +16,7 @@ const STYLES = {
 
 export const quickChoiceStyle = (key) => STYLES[key] || "border border-line bg-mist text-ink";
 
-export const voteHeading = (vote) => (vote.kind === "move" ? "Move to In, Mid or Out?" : vote.kind === "custom" ? vote.question : `${vote.question}?`);
+export const voteHeading = (vote) => (vote.kind === "move" ? "Move to In, Mid or Out?" : `${vote.question}?`);
 
 export const prefillText = (prefilled) => {
   if (!prefilled) return "";
