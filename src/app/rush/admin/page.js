@@ -4,11 +4,13 @@ import Link from "next/link";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { rushAPI } from "@/lib/api";
+import { useAuth } from "@/lib/AuthContext";
 import { errorMessage } from "@/lib/feedbackFormat";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Hero from "@/components/feedback/Hero";
 import Tabs from "@/components/feedback/Tabs";
 import BidcomTab from "@/components/rush/BidcomTab";
+import CloseTab from "@/components/rush/CloseTab";
 import CommentsTab from "@/components/rush/CommentsTab";
 import FormTab from "@/components/rush/FormTab";
 import NewSeasonModal from "@/components/rush/NewSeasonModal";
@@ -37,17 +39,20 @@ const TABS = [
   { key: "pis", label: "PIS", needs: ["rush.pis.manage"] },
   { key: "publish", label: "Publish", needs: ["rush.manage"] },
   { key: "registrations", label: "Registrations", needs: ["rush.pii"] },
+  { key: "close", label: "Close season", needs: ["rush.manage"], adminOnly: true },
 ];
 
 const ADMIN_TIER = ["rush.manage", "rush.pis.manage", "rush.release", "rush.bidcom.manage", "rush.pii", "rush.vote.run"];
 
-const allowedTabs = (permissions) => TABS.filter((t) => t.needs.some((p) => permissions[p]));
+const allowedTabs = (permissions, closed, isAdmin) =>
+  TABS.filter((t) => (!closed || t.key === "close") && t.needs.some((p) => permissions[p]) && (!t.adminOnly || isAdmin));
 
 const pickSeason = (seasons, requested) =>
   seasons.find((s) => s.id === requested) || seasons.find((s) => s.status === "live") || seasons[0] || null;
 
 function TabBody({ tab, season, permissions, onSaved, onDeleted }) {
   const version = `${season.id}-${season.updatedAt}`;
+  if (!tab && season.purgedAt) return <Notice tone="info">{season.name} is closed and its rush data was deleted.</Notice>;
   if (!tab) return <Notice tone="info">You run bid votes from <Link className="underline" href="/rush/vote/run">Run vote</Link>. Nothing else here is yours to change.</Notice>;
   if (tab === "bidcom") return <BidcomTab key={season.id} season={season} permissions={permissions} onSaved={onSaved} />;
   if (tab === "sorting") return <SortingTab key={version} season={season} onSaved={onSaved} />;
@@ -57,15 +62,15 @@ function TabBody({ tab, season, permissions, onSaved, onDeleted }) {
   if (tab === "pis") return <PisTab key={season.id} season={season} onSaved={onSaved} />;
   if (tab === "publish") return <PublishTab key={season.id} season={season} onSaved={onSaved} />;
   if (tab === "registrations") return <RegistrationsTab key={season.id} season={season} />;
+  if (tab === "close") return <CloseTab key={version} season={season} onSaved={onSaved} onDeleted={onDeleted} />;
   return <SeasonTab key={version} season={season} onSaved={onSaved} onDeleted={onDeleted} />;
 }
 
 function RushAdmin({ permissions }) {
+  const { isAdmin } = useAuth();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const tabs = allowedTabs(permissions);
-  const tab = tabs.some((t) => t.key === params.get("tab")) ? params.get("tab") : tabs[0]?.key;
   const [seasons, setSeasons] = useState(null);
   const [season, setSeason] = useState(null);
   const [error, setError] = useState("");
@@ -128,6 +133,8 @@ function RushAdmin({ permissions }) {
   };
 
   const current = season && season.id === selectedId ? season : null;
+  const tabs = allowedTabs(permissions, Boolean(current?.purgedAt), isAdmin);
+  const tab = tabs.some((t) => t.key === params.get("tab")) ? params.get("tab") : tabs[0]?.key;
   const eyebrow = current ? `Rush · ${current.name} · ${STATUS_LABEL[current.status]}` : "Rush";
 
   let body;

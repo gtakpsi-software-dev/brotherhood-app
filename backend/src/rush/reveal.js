@@ -19,7 +19,7 @@ const detailed = (entry, id) => ({
 const outcomeOf = (ballot) => (ballot.status === 'closed' && ballot.result ? Boolean(ballot.result.passed) : null);
 
 const countedBallots = async (season) => {
-  const ballots = await RushBallot.find({ seasonId: season._id, kind: { $in: ['bid', 'inCloud'] } }).sort({ closedAt: 1, createdAt: 1 }).lean();
+  const ballots = await RushBallot.find({ seasonId: season._id, kind: { $in: ['bid', 'inCloud'] } }).select('-votes').sort({ closedAt: 1, createdAt: 1 }).lean();
   const latest = new Map();
   ballots.filter((b) => b.kind === 'bid' && b.status === 'closed').forEach((b) => latest.set(String(b.subject.rusheeId), b));
   const bids = [...latest.values()].sort((a, b) => new Date(a.closedAt) - new Date(b.closedAt));

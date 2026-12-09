@@ -10,7 +10,6 @@ import { useMe } from "@/components/MeShell";
 import NightsList from "@/components/NightsList";
 import Card from "@/components/ui/Card";
 import Notice from "@/components/ui/Notice";
-import { invitedToInterview } from "@/lib/season";
 
 function Home() {
   const params = useSearchParams();
@@ -39,7 +38,7 @@ function Home() {
           Schedule
         </h2>
         {closedNight && <ClosedNightInvite invite={closedNight} timezone={season?.timezone} />}
-        {invitedToInterview(registration) && <InterviewCard season={season} registration={registration} readOnly={readOnly} />}
+        {registration.pisAssigned && <InterviewCard season={season} assigned={registration.pisAssigned} />}
         <NightsList nights={season?.nights} timezone={season?.timezone} now={now} />
       </section>
     </div>

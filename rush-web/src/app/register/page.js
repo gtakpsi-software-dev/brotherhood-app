@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import AvailabilityPicker, { PisIntro } from "@/components/AvailabilityPicker";
 import InfoForm from "@/components/InfoForm";
 import PhotoCapture from "@/components/PhotoCapture";
 import Steps from "@/components/Steps";
@@ -14,13 +15,17 @@ import { seasonPhase } from "@/lib/season";
 import usePhotoUrl from "@/lib/usePhotoUrl";
 import useRushee from "@/lib/useRushee";
 
-const TITLES = ["Your info", "Your photo"];
+const TITLES = ["Your info", "Your photo", "Interview times"];
 const DESCRIPTIONS = [
   "Tell us a little about yourself. Brothers see this during rush.",
   "A clear photo of your face helps brothers remember who they met.",
+  "Pick times you could interview.",
 ];
 
-const furthestStep = (registration) => (registration ? 1 : 0);
+const furthestStep = (registration) => {
+  if (!registration) return 0;
+  return registration.hasPhoto && registration.pisEditable ? 2 : 1;
+};
 
 function Register() {
   const router = useRouter();
@@ -38,6 +43,8 @@ function Register() {
   }, [loading, error, complete, params, router]);
 
   const goTo = (index) => router.push(`/register?step=${index + 1}`, { scroll: true });
+  const finish = () => router.replace("/me?welcome=1");
+  const afterPhoto = (next) => (next?.pisEditable ? goTo(2) : finish());
 
   if (loading) return <Page title="Register"><Spinner /></Page>;
   if (error) return <Page title="Register"><ErrorState error={error} onRetry={retry} /></Page>;
@@ -85,16 +92,36 @@ function Register() {
             saveLabel="Use this photo"
             onSaved={(next) => {
               setRegistration(next);
-              router.replace("/me?welcome=1");
+              afterPhoto(next);
             }}
           />
           {registration?.hasPhoto && (
-            <Button variant="outline" href="/me" className="mt-3 w-full">
+            <Button variant="outline" onClick={() => afterPhoto(registration)} className="mt-3 w-full">
               Keep current photo
             </Button>
           )}
           {back}
         </>
+      )}
+
+      {step === 2 && (
+        <div className="space-y-8">
+          <PisIntro season={season} />
+          <AvailabilityPicker
+            season={season}
+            registration={registration}
+            submitLabel="Finish"
+            requireOne
+            onSaved={(next) => {
+              setRegistration(next);
+              finish();
+            }}
+            actions={[
+              { label: "Back", onClick: () => goTo(1) },
+              { label: "Pick times later", onClick: finish },
+            ]}
+          />
+        </div>
       )}
     </Page>
   );

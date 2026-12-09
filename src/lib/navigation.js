@@ -61,6 +61,8 @@ export const accountGroups = ({ isAdmin, isOwner, isBrother, isPledge, canEditAl
 
 const FOCUSED_ROUTES = [/^\/one-on-ones\/new/, /^\/one-on-ones\/[^/]+$/, /^\/alumni-update/, /^\/auth\//, /^\/rush\/(?!admin$|me$|pis$|checkin$|bidcom$|sorting$)[^/]+$/];
 
+export const appPath = (pathname) => (!pathname || pathname === "/index" ? "/" : pathname);
+
 export const isFocusedRoute = (pathname) => FOCUSED_ROUTES.some((re) => re.test(pathname));
 
 export const isCurrentPath = (pathname, href) =>

@@ -4,8 +4,27 @@ const { verifyToken } = require('../utils/jwt');
 const { effectivePermissions } = require('../permissions/resolver');
 
 const RANK = { pledge: 1, brother: 2, admin: 3 };
+const POLL_USER_TTL_MS = 10 * 1000;
+const POLL_USER_MAX = 2000;
 
-const authenticate = async (req, res, next) => {
+const findUser = (id) =>
+  User.findOne({ _id: id, isActive: true, password: { $exists: true } })
+    .select('email role alumniEditor pledgeEd owner tokenVersion directory.directorships')
+    .lean();
+
+const pollUsers = new Map();
+
+const cachedUser = async (id) => {
+  const hit = pollUsers.get(id);
+  if (hit && hit.expires > Date.now()) return hit.user;
+  const user = await findUser(id);
+  if (pollUsers.size >= POLL_USER_MAX) pollUsers.clear();
+  if (user) pollUsers.set(id, { user, expires: Date.now() + POLL_USER_TTL_MS * (0.5 + Math.random()) });
+  else pollUsers.delete(id);
+  return user;
+};
+
+const signIn = (lookup) => async (req, res, next) => {
   const header = req.headers.authorization || '';
   const decoded = header.startsWith('Bearer ') ? verifyToken(header.slice(7)) : null;
   if (!decoded || !mongoose.isValidObjectId(decoded.id)) {
@@ -13,9 +32,7 @@ const authenticate = async (req, res, next) => {
   }
 
   try {
-    const user = await User.findOne({ _id: decoded.id, isActive: true, password: { $exists: true } })
-      .select('email role alumniEditor pledgeEd owner tokenVersion directory.directorships')
-      .lean();
+    const user = await lookup(String(decoded.id));
     if (!user || (decoded.v || 0) !== (user.tokenVersion || 0)) {
       return res.status(401).json({ error: true, message: 'Please sign in again.' });
     }
@@ -35,6 +52,10 @@ const authenticate = async (req, res, next) => {
     res.status(500).json({ error: true, message: 'Internal server error.' });
   }
 };
+
+const authenticate = signIn(findUser);
+
+const authenticatePoll = signIn(cachedUser);
 
 const requireRole = (minimum) => {
   if (!RANK[minimum]) throw new Error(`Unknown role: ${minimum}`);
@@ -73,6 +94,7 @@ const canPledgeEd = (req, res, next) => {
 module.exports = {
   canPledgeEd,
   authenticate,
+  authenticatePoll,
   requireRole,
   isAdmin,
   isBrother,

@@ -1,6 +1,6 @@
 const nodemailer = require('nodemailer');
 
-const createMailer = ({ gmailUser, gmailPassword, mailFrom, production }) => {
+const createMailer = ({ gmailUser, gmailPassword, mailFrom, production, mailOnlyTo = [] }) => {
   const configured = Boolean(gmailUser && gmailPassword);
   let transport = null;
 
@@ -36,6 +36,10 @@ const createMailer = ({ gmailUser, gmailPassword, mailFrom, production }) => {
   <p>It expires in ${minutes} minutes.</p>
   <p style="color:#777;font-size:13px">If you didn't ask for this, you can ignore this email.</p>
 </div>`;
+    if (mailOnlyTo.length && !mailOnlyTo.includes(email.toLowerCase())) {
+      console.log(`[mail] held for ${email} (MAIL_ONLY_TO)`);
+      return;
+    }
     await getTransport().sendMail({
       from: { name: mailFrom, address: gmailUser },
       to: email,

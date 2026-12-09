@@ -28,7 +28,7 @@ const seasonSchema = new mongoose.Schema(
     },
     pis: {
       type: new mongoose.Schema(
-        { intro: String, locationText: String, rescheduleCutoffHours: Number, flexWindowMinutes: Number, availabilityClosesAt: Date },
+        { intro: String, locationText: String, rescheduleCutoffHours: Number, flexWindowMinutes: Number, availabilityClosesAt: Date, schedulePublishedAt: Date },
         { _id: false }
       ),
     },

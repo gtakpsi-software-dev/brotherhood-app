@@ -11,14 +11,20 @@ export default function useVoteState() {
   const [state, setState] = useState(null);
   const [error, setError] = useState("");
   const [skew, setSkew] = useState(0);
-  const version = useRef(undefined);
+  const stamp = useRef(undefined);
   const busy = useRef(false);
+  const mine = useRef({});
+  const latest = useRef(null);
 
   const apply = useCallback((data) => {
     setSkew(new Date(data.now).getTime() - Date.now());
     if (data.unchanged) return;
-    version.current = data.version;
-    setState((current) => ({ ...current, ...data }));
+    stamp.current = data.stamp ?? data.version;
+    const ballotId = data.ballot?.id;
+    const next = { ...latest.current, ...data };
+    if (ballotId && !data.myVote && mine.current[ballotId]) next.myVote = mine.current[ballotId];
+    latest.current = next;
+    setState(next);
   }, []);
 
   const load = useCallback(
@@ -26,7 +32,7 @@ export default function useVoteState() {
       if (busy.current && !full) return;
       busy.current = true;
       try {
-        const { data } = await rushAPI.voteState(full ? undefined : version.current);
+        const { data } = await rushAPI.voteState(full ? undefined : stamp.current);
         apply(data.data);
         setError("");
       } catch (err) {
@@ -43,7 +49,11 @@ export default function useVoteState() {
   }, [load]);
   usePoll(load, POLL_MS);
 
-  const setMyVote = useCallback((choice) => setState((current) => ({ ...current, myVote: choice })), []);
+  const setMyVote = useCallback((ballotId, choice) => {
+    mine.current[ballotId] = choice;
+    latest.current = { ...latest.current, myVote: choice };
+    setState(latest.current);
+  }, []);
 
-  return { state, error, skew, apply, setMyVote, reload: () => load(true) };
+  return { state, latest, error, skew, apply, setMyVote, reload: () => load(true) };
 }

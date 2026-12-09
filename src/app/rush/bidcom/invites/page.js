@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
+import { ClipboardDocumentIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import { rushAPI } from "@/lib/api";
 import { errorMessage } from "@/lib/feedbackFormat";
 import ProtectedRoute from "@/components/ProtectedRoute";
@@ -24,6 +24,7 @@ const FILTERS = [
   { key: "", label: "Everyone" },
   { key: "invited", label: "Invited" },
   { key: "not", label: "Not invited" },
+  { key: "undecided", label: "Undecided" },
   { key: "pending", label: "Not published" },
 ];
 const panel = "rounded-[28px] border border-line bg-paper p-4 sm:p-5";
@@ -39,10 +40,86 @@ const matches = (row, query) => {
 const passes = (row, stage, filter) => {
   const mark = row.invites[stage];
   if (filter === "invited") return mark.invited;
-  if (filter === "not") return !mark.invited;
+  if (filter === "not") return mark.marked && !mark.invited;
+  if (filter === "undecided") return !mark.marked;
   if (filter === "pending") return mark.pending;
   return true;
 };
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+async function writeClipboard(load) {
+  if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write) {
+    const blob = load().then((text) => new Blob([text], { type: "text/plain" }));
+    await navigator.clipboard.write([new ClipboardItem({ "text/plain": blob })]);
+    return;
+  }
+  if (!navigator.clipboard?.writeText) throw new Error("No clipboard");
+  await navigator.clipboard.writeText(await load());
+}
+
+function CopyEmails({ stage }) {
+  const [busy, setBusy] = useState(null);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [fallback, setFallback] = useState("");
+
+  const copy = async (format) => {
+    let result = null;
+    const load = async () => {
+      if (!result) result = (await rushAPI.inviteEmails(stage)).data.data;
+      return result.emails.join(format === "list" ? "\n" : ", ");
+    };
+    setBusy(format);
+    setMessage("");
+    setError("");
+    setFallback("");
+    try {
+      await writeClipboard(load);
+      setMessage(result.count ? `Copied ${plural(result.count, "email")}${format === "list" ? ", one per line" : ""}.` : "No published invites to copy yet.");
+    } catch (err) {
+      try {
+        await load();
+        setFallback(result.emails.join("\n"));
+        setMessage(`Couldn't reach the clipboard. Select the ${plural(result.count, "email")} below and copy them.`);
+      } catch (loadErr) {
+        setError(errorMessage(loadErr, "Couldn't load the emails."));
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="space-y-2 rounded-2xl border border-line p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" onClick={() => copy("comma")} disabled={Boolean(busy)}>
+          <ClipboardDocumentIcon className="h-4 w-4" aria-hidden />
+          {busy === "comma" ? "Copying..." : "Copy invitee emails"}
+        </Button>
+        <button type="button" onClick={() => copy("list")} disabled={Boolean(busy)} className="hit min-h-10 px-2 text-sm text-ink-soft underline underline-offset-4 disabled:opacity-60">
+          {busy === "list" ? "Copying..." : "Copy as list"}
+        </button>
+      </div>
+      <p className="text-xs text-muted">Published invites only. Comma-separated for Gmail BCC.</p>
+      {message && <p className={`text-sm ${fallback ? "text-ink-soft" : "text-success"}`} role="status">{message}</p>}
+      {error && <p className="text-sm text-danger" role="alert">{error}</p>}
+      {fallback && (
+        <>
+          <label htmlFor={`emails-${stage}`} className="sr-only">Invitee emails</label>
+          <textarea
+            id={`emails-${stage}`}
+            readOnly
+            rows={6}
+            value={fallback}
+            onFocus={(e) => e.currentTarget.select()}
+            className="w-full rounded-2xl border border-line bg-mist/50 px-3 py-2 font-mono text-sm text-ink focus:border-navy focus:outline-none"
+          />
+        </>
+      )}
+    </div>
+  );
+}
 
 function StagePanel({ season, data, stage, outLabel, onFill, onPublish, busy }) {
   const info = data.stages[stage];
@@ -54,7 +131,7 @@ function StagePanel({ season, data, stage, outLabel, onFill, onPublish, busy }) 
     <section className={`${panel} space-y-4`}>
       <div className="space-y-1">
         <h2 className="font-display text-base uppercase tracking-[0.12em] text-navy">{stageOf(stage).label}</h2>
-        {stage === "pis" && <p className="text-sm text-ink-soft">Invited rushees can pick interview times. The PIS schedule only places them.</p>}
+        {stage === "pis" && <p className="text-sm text-ink-soft">Everyone picks interview times when they register. The PIS schedule only places invited rushees.</p>}
         {night && (
           <p className="text-sm text-ink-soft">
             {night.name}
@@ -64,13 +141,14 @@ function StagePanel({ season, data, stage, outLabel, onFill, onPublish, busy }) 
         )}
         {noNight && <Notice>Add a closed night on the admin Season tab before publishing these.</Notice>}
       </div>
-      <dl className="grid grid-cols-3 gap-2 text-center">
+      <dl className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
         {[
           ["Invited", info.invited],
+          ["Undecided", info.undecided],
           ["Published", info.published],
           ["Not published", info.pending],
         ].map(([label, value]) => (
-          <div key={label} className={`rounded-2xl px-2 py-2.5 ${label === "Not published" && value ? "bg-gold-soft" : "bg-mist"}`}>
+          <div key={label} className={`rounded-2xl px-2 py-2.5 ${["Not published", "Undecided"].includes(label) && value ? "bg-gold-soft" : "bg-mist"}`}>
             <dt className="text-[0.7rem] uppercase tracking-[0.1em] text-muted">{label}</dt>
             <dd className="font-display text-xl text-navy">{value}</dd>
           </div>
@@ -94,7 +172,7 @@ function StagePanel({ season, data, stage, outLabel, onFill, onPublish, busy }) 
       {confirming && (
         <div className="space-y-3 rounded-2xl border border-navy/20 bg-mist p-4">
           <p className="text-sm text-ink">
-            This sends {info.pending === 1 ? "1 change" : `${info.pending} changes`} to the rush site. Invited rushees see the {stage === "pis" ? "interview invite and can pick times" : "closed night"}; removed invites disappear.
+            This sends {info.pending === 1 ? "1 change" : `${info.pending} changes`} to the rush site. {stage === "pis" ? "Only invited rushees get placed on the PIS schedule; they see their time once you publish the schedule." : "Invited rushees see the closed night; removed invites disappear."}
           </p>
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setConfirming(false)} disabled={busy}>Cancel</Button>
@@ -112,6 +190,7 @@ function StagePanel({ season, data, stage, outLabel, onFill, onPublish, busy }) 
         </div>
       )}
       {!data.canPublish && <p className="text-xs text-muted">A bid committee chair or an admin publishes.</p>}
+      {data.canCopyEmails && <CopyEmails stage={stage} />}
     </section>
   );
 }
@@ -129,9 +208,6 @@ function Row({ row, stage, columns, revealed, onSaved }) {
           </Link>
           <div className="flex flex-wrap gap-1.5 text-xs">
             <span className="rounded-full bg-navy px-2.5 py-0.5 text-paper">{columnLabel(columns, row.column)}</span>
-            {row.placedColumn && row.placedColumn !== row.column && (
-              <span className="rounded-full border border-line px-2.5 py-0.5 text-ink-soft">Placed {columnLabel(columns, row.placedColumn)}</span>
-            )}
             {INVITE_STAGES.filter((s) => s.key !== stage).map((s) => (
               <InviteChip key={s.key} stage={s.key} mark={row.invites[s.key]} short />
             ))}
@@ -194,6 +270,7 @@ function Invites({ live }) {
 
   const { data, error } = state;
   const shown = useMemo(() => (data?.rushees || []).filter((r) => passes(r, stage, filter) && matches(r, query)), [data, stage, filter, query]);
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.key, (data?.rushees || []).filter((r) => passes(r, stage, f.key)).length])), [data, stage]);
   const outLabel = data?.outColumn ? columnLabel(data.columns, data.outColumn) : null;
 
   let body;
@@ -279,6 +356,7 @@ function Invites({ live }) {
                 className={`min-h-10 shrink-0 rounded-full border px-3.5 text-sm ${filter === f.key ? "border-navy bg-navy text-paper" : "border-line bg-paper text-ink-soft"}`}
               >
                 {f.label}
+                {data && <span className={`ml-1.5 tabular-nums ${filter === f.key ? "text-gold-light" : "text-muted"}`}>{counts[f.key]}</span>}
               </button>
             ))}
           </div>

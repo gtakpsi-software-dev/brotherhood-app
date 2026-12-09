@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-const ACTIONS = ['invite.mark', 'invite.unmark', 'invite.fill', 'invite.publish', 'invite.vote'];
+const ACTIONS = ['invite.mark', 'invite.unmark', 'invite.fill', 'invite.publish', 'invite.vote', 'invite.emails'];
 
 const rushAuditSchema = new mongoose.Schema(
   {

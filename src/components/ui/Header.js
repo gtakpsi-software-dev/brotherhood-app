@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronDownIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { useAuth } from "@/lib/AuthContext";
-import { accountGroups, mainLinks } from "@/lib/navigation";
+import { accountGroups, appPath, mainLinks } from "@/lib/navigation";
 import useRushLive from "@/components/rush/useRushLive";
 import Avatar from "./Avatar";
 
@@ -15,7 +15,7 @@ function AccountMenu({ user, groups, onSignOut }) {
   const [open, setOpen] = useState(false);
   const root = useRef(null);
   const button = useRef(null);
-  const pathname = usePathname();
+  const pathname = appPath(usePathname());
   const name = `${user.firstName} ${user.lastName}`;
 
   useEffect(() => setOpen(false), [pathname]);
@@ -84,7 +84,7 @@ function AccountMenu({ user, groups, onSignOut }) {
 }
 
 export default function Header() {
-  const pathname = usePathname();
+  const pathname = appPath(usePathname());
   const router = useRouter();
   const { user, isLoading: loading, isSignedIn: signedIn, isBrother, isAdmin, isOwner, canEditAlumni, canPledgeEd, hasFeature, signOut } = useAuth();
 

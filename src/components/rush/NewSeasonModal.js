@@ -13,7 +13,8 @@ const nextTerm = () => {
   return now.getMonth() >= 7 ? { term: "Spring", year: now.getFullYear() + 1 } : { term: "Fall", year: now.getFullYear() };
 };
 
-function NewSeasonForm({ seasons, onCreated, onClose }) {
+function NewSeasonForm({ seasons: all, onCreated, onClose }) {
+  const seasons = all.filter((s) => !s.purgedAt);
   const [form, setForm] = useState(() => ({ ...nextTerm(), name: "", copyFrom: seasons[0]?.id || "" }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

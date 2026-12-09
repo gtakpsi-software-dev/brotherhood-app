@@ -84,6 +84,10 @@ export default function VotingTab({ season, onSaved }) {
           <input type="checkbox" checked={voting.sealedResults} onChange={(e) => set({ sealedResults: e.target.checked })} disabled={busy} className="h-5 w-5 accent-navy" />
           Seal bid results until the reveal (nobody, including the runner, sees them during the meeting)
         </label>
+        <label className="flex min-h-11 items-center gap-3 text-sm text-ink">
+          <input type="checkbox" checked={voting.anonymousMid ?? true} onChange={(e) => set({ anonymousMid: e.target.checked })} disabled={busy} className="h-5 w-5 accent-navy" />
+          Brothers can tap Mid on their phones while an In cloud rushee is on the floor (the runner sees how many, never who)
+        </label>
       </section>
       <Notice tone="error">{error}</Notice>
       <div className="flex justify-end">

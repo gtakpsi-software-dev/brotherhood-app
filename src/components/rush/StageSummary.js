@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
 import Notice from "@/components/ui/Notice";
-import InviteMark from "./InviteMark";
+import InviteMark, { InviteChip } from "./InviteMark";
 import SummarySection from "./SummarySection";
 import { timeIn } from "./rushFormat";
 
@@ -55,10 +54,61 @@ function Results({ season, results }) {
   );
 }
 
+function Earlier({ season, stage, review }) {
+  const notes = review.sections.filter((s) => s.stage === stage.key && !s.invite && s.value.trim());
+  const invites = review.sections.filter((s) => s.stage === stage.key && s.invite && review.invites?.[s.invite]);
+  const results = review.quickResults.filter((r) => r.stage === stage.key).reverse();
+  const empty = !notes.length && !invites.length && !results.length;
+  return (
+    <details open className="group rounded-[22px] border border-line bg-mist/50 px-3 py-2.5 sm:px-4">
+      <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-3">
+        <span className={label}>{stage.label} notes</span>
+        <span className="text-xs text-muted">
+          Read only<span className="group-open:hidden"> · show</span>
+        </span>
+      </summary>
+      <div className="space-y-3 pb-1.5 pt-2">
+        {empty && <p className="text-sm text-muted">No notes from this stage.</p>}
+        {notes.map((section) => (
+          <div key={section.key} className="space-y-0.5">
+            <p className="text-xs font-semibold text-ink">{section.label}</p>
+            <p className="whitespace-pre-line text-[0.95rem] leading-relaxed text-ink-soft">{section.value}</p>
+          </div>
+        ))}
+        {invites.map((section) => {
+          const mark = review.invites[section.invite];
+          return (
+            <div key={section.key} className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-semibold text-ink">{section.label}</p>
+                <InviteChip stage={section.invite} mark={mark} />
+              </div>
+              {mark.reason && <p className="whitespace-pre-line text-[0.95rem] leading-relaxed text-ink-soft">{mark.reason}</p>}
+            </div>
+          );
+        })}
+        {results.length > 0 && (
+          <ul className="space-y-1">
+            {results.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                <span className="font-semibold text-ink">{r.text}</span>
+                <span className="text-xs text-muted">
+                  {r.groupLabel} · {dayOf(r.date)}, {timeIn(season, r.at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </details>
+  );
+}
+
 export default function StageSummary({ season, code, review, now, error, onReview, onInvites }) {
-  const [picked, setPicked] = useState(null);
-  const stage = picked || review.currentStage;
-  const sections = review.sections.filter((s) => s.stage === stage);
+  const stage = review.currentStage;
+  const current = review.stages.find((s) => s.key === stage);
+  const earlier = review.stages.filter((s) => s.key !== stage);
+  const sections = review.sections.filter((s) => s.stage === stage && (!s.invite || s.invite === review.stageInvite));
   const results = review.quickResults.filter((r) => r.stage === stage).reverse();
 
   return (
@@ -67,27 +117,18 @@ export default function StageSummary({ season, code, review, now, error, onRevie
         <h2 className={heading}>Shared summary</h2>
         <span className="text-xs text-muted">Live</span>
       </div>
-      <div role="tablist" aria-label="Stage" className="grid grid-cols-3 gap-1 rounded-full bg-mist p-1">
-        {review.stages.map((s) => {
-          const on = s.key === stage;
-          const count = filled(review.sections, s.key);
-          return (
-            <button
-              key={s.key}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              onClick={() => setPicked(s.key)}
-              className={`flex min-h-10 flex-col items-center justify-center rounded-full px-2 text-xs leading-tight transition-colors sm:flex-row sm:gap-1.5 sm:text-sm ${on ? "bg-navy text-paper shadow" : "text-ink-soft hover:text-ink"}`}
-            >
-              <span className="truncate">{s.label}</span>
-              <span className={`text-[0.7rem] ${on ? "text-gold-light" : "text-muted"}`}>
-                {count}/{written(review.sections, s.key)}
-                {s.key === review.currentStage && " · now"}
-              </span>
-            </button>
-          );
-        })}
+      {earlier.length > 0 && (
+        <div className="space-y-2">
+          {earlier.map((s) => (
+            <Earlier key={s.key} season={season} stage={s} review={review} />
+          ))}
+        </div>
+      )}
+      <div className="flex items-baseline justify-between gap-3 border-b border-line pb-2">
+        <p className="font-display text-base uppercase tracking-[0.12em] text-navy">{current?.label || stage}</p>
+        <span className="text-xs text-muted">
+          {filled(review.sections, stage)} of {written(review.sections, stage)} written · tonight
+        </span>
       </div>
       <Notice tone="error">{error}</Notice>
       {sections.length ? (

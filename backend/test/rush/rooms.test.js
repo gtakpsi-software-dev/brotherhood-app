@@ -120,7 +120,7 @@ test('discussed tonight: leads mark their own group, the other room is refused, 
   assert.equal((await client('lead1').delete(`/bidcom/rushees/${codes[0]}/discussed`)).status, 200);
   assert.deepEqual((await roomOf('lead1')).discussed, []);
 
-  await client('lead2').post('/bidcom/votes', { code: codes[1], kind: 'custom', question: 'Keep talking?' });
+  await client('lead2').post('/bidcom/votes', { code: codes[1], kind: 'pisInvite' });
   const busy = await client('lead1').post(`/bidcom/rushees/${codes[1]}/discussed`);
   assert.equal(busy.status, 409);
   assert.match(busy.body.message, /Bid Comm 2 is voting/);
@@ -191,7 +191,7 @@ test('a blind vote: one tap each, result when everyone present has voted, voter 
 
 test('leads end their own votes early; a vote with no presence counts the whole group', async () => {
   await setup();
-  const started = await client('lead2').post('/bidcom/votes', { code: codes[1], kind: 'custom', question: 'Strong PIS answers?' });
+  const started = await client('lead2').post('/bidcom/votes', { code: codes[1], kind: 'pisInvite' });
   const vote = started.body.data.votes[0];
   assert.equal(vote.eligible, 3);
   await client('member3').post(`/bidcom/votes/${vote.id}/cast`, { choice: 'yes' });
@@ -199,7 +199,7 @@ test('leads end their own votes early; a vote with no presence counts the whole 
   assert.equal((await client('member3').post(`/bidcom/votes/${vote.id}/end`)).status, 403);
   const ended = await client('lead2').post(`/bidcom/votes/${vote.id}/end`);
   assert.equal(ended.status, 200, ended.body.message);
-  assert.equal(ended.body.data.votes[0].result.text, 'Strong PIS answers? passed: 1–0');
+  assert.equal(ended.body.data.votes[0].result.text, 'PIS invite passed: 1–0');
   assert.equal(ended.body.data.votes[0].closedReason, 'ended');
   assert.equal((await client('lead2').post(`/bidcom/votes/${vote.id}/end`)).status, 409);
   assert.equal((await client('lead2').post(`/bidcom/votes/${vote.id}/cast`, { choice: 'no' })).status, 409);
@@ -229,15 +229,95 @@ test('an invite vote that passes pre-fills the invite mark without publishing; a
   assert.equal((await client('lead1').put(`/bidcom/invites/pis/${codes[2]}`, { invited: false })).status, 200);
   assert.equal((await client('member1').get(`/bidcom/reviews/${codes[2]}`)).body.data.invites.pis.invited, false);
 
+  const empty = (await client('lead1').post('/bidcom/votes', { code: codes[3], kind: 'pisInvite' })).body.data.votes[0];
+  await client('lead1').post(`/bidcom/votes/${empty.id}/end`);
+  assert.equal((await Rushee.findOne({ anonCode: codes[3] }).lean()).invites?.pis, undefined);
+
+  await setup({ stage: 'pis' });
   const closed = (await client('lead1').post('/bidcom/votes', { code: codes[2], kind: 'closedInvite' })).body.data.votes[0];
   await client('lead1').post(`/bidcom/votes/${closed.id}/cast`, { choice: 'no' });
   await client('lead1').post(`/bidcom/votes/${closed.id}/end`);
   const after = (await Rushee.findOne({ anonCode: codes[2] }).lean()).invites.closedNight;
   assert.equal(after.invited, false);
+});
 
-  const empty = (await client('lead1').post('/bidcom/votes', { code: codes[3], kind: 'pisInvite' })).body.data.votes[0];
-  await client('lead1').post(`/bidcom/votes/${empty.id}/end`);
-  assert.equal((await Rushee.findOne({ anonCode: codes[3] }).lean()).invites?.pis, undefined);
+test('tonight\'s stage decides which votes a lead can start; custom questions are gone', async () => {
+  const allowed = { open: ['move', 'pisInvite'], pis: ['move', 'closedInvite'], closed: ['move'] };
+  for (const [stage, kinds] of Object.entries(allowed)) {
+    await setup({ stage });
+    assert.deepEqual((await roomOf('lead1')).kinds, kinds);
+    assert.deepEqual((await roomOf('member1')).kinds, kinds);
+    for (const kind of ['move', 'pisInvite', 'closedInvite']) {
+      const res = await client('lead1').post('/bidcom/votes', { code: codes[0], kind });
+      if (!kinds.includes(kind)) {
+        assert.equal(res.status, 409, `${stage} ${kind}`);
+        assert.match(res.body.message, /^Tonight is /);
+        continue;
+      }
+      assert.equal(res.status, 201, `${stage} ${kind}: ${res.body.message}`);
+      assert.equal((await client('lead1').post(`/bidcom/votes/${res.body.data.votes[0].id}/end`)).status, 200);
+    }
+    const custom = await client('lead1').post('/bidcom/votes', { code: codes[0], kind: 'custom', question: 'Keep talking?' });
+    assert.equal(custom.status, 400);
+    assert.equal((await client('lead1').post('/bidcom/votes', { code: codes[0], kind: 'move', question: 'Keep talking?' })).status, 400);
+  }
+  assert.equal(await RushQuickVote.countDocuments({ kind: 'custom' }), 0);
+});
+
+test('the summary shows tonight\'s stage and earlier ones; only tonight\'s sections take edits', async () => {
+  const member = client('member1');
+  const code = codes[0];
+  const lease = (key) => member.post(`/bidcom/reviews/${code}/lease/${key}`);
+  const write = (key, value, rev) => member.put(`/bidcom/reviews/${code}/sections/${key}`, { value, rev });
+  const review = async () => (await member.get(`/bidcom/reviews/${code}`)).body.data;
+
+  await setup({ stage: 'open' });
+  let seen = await review();
+  assert.equal(seen.currentStage, 'open');
+  assert.deepEqual(seen.stages.map((s) => s.key), ['open']);
+  assert.deepEqual([...new Set(seen.sections.map((s) => s.stage))], ['open']);
+  assert.deepEqual(Object.keys(seen.invites), ['pis']);
+  assert.equal(seen.stageInvite, 'pis');
+  assert.equal((await lease('pisWhyAkpsi')).status, 409);
+  assert.equal((await lease('openWhyAkpsi')).status, 200);
+  assert.equal((await write('openWhyAkpsi', 'Talked about the case comp.', 0)).status, 200);
+  await member.delete(`/bidcom/reviews/${code}/lease/openWhyAkpsi`);
+
+  await setup({ stage: 'pis' });
+  seen = await review();
+  assert.deepEqual(seen.stages.map((s) => s.key), ['open', 'pis']);
+  assert.equal(seen.sections.some((s) => s.stage === 'closed'), false);
+  assert.equal(seen.sections.find((s) => s.key === 'openWhyAkpsi').value, 'Talked about the case comp.');
+  assert.deepEqual(Object.keys(seen.invites), ['pis', 'closedNight']);
+  assert.equal(seen.stageInvite, 'closedNight');
+  const locked = await lease('openWhyAkpsi');
+  assert.equal(locked.status, 409);
+  assert.match(locked.body.message, /read only/);
+  assert.equal((await write('openWhyAkpsi', 'Changed later.', 1)).status, 409);
+  assert.match((await lease('closedWhyAkpsi')).body.message, /open later/);
+  assert.equal((await lease('pisWhyAkpsi')).status, 200);
+  assert.equal((await write('pisWhyAkpsi', 'Clear answers on service.', 0)).status, 200);
+  const stored = await RushBidcomReview.findOne({ anonCode: code }).lean();
+  assert.equal(stored.sections.openWhyAkpsi.value, 'Talked about the case comp.');
+
+  await setup({ stage: 'closed' });
+  seen = await review();
+  assert.deepEqual(seen.stages.map((s) => s.key), ['open', 'pis', 'closed']);
+  assert.equal(seen.stageInvite, null);
+  assert.equal((await lease('pisWhyAkpsi')).status, 409);
+  assert.equal((await lease('closedFinal')).status, 200);
+});
+
+test('with no meeting tonight the stage falls back to the date', async () => {
+  const seen = (await client('member1').get(`/bidcom/reviews/${codes[0]}`)).body.data;
+  assert.equal(seen.currentStage, 'open');
+  assert.deepEqual(seen.stages.map((s) => s.key), ['open']);
+  assert.equal((await client('member1').post(`/bidcom/reviews/${codes[0]}/lease/openOther`)).status, 200);
+  assert.equal((await client('member1').post(`/bidcom/reviews/${codes[0]}/lease/pisOther`)).status, 409);
+  assert.deepEqual((await roomOf('member1')).kinds, []);
+  await RushSeason.updateOne({ _id: season._id }, { $set: { nights: [{ id: 'closed', name: 'Closed night', kind: 'closed', startsAt: new Date(Date.now() - 60 * 60 * 1000), endsAt: new Date(Date.now() + 60 * 60 * 1000) }] } });
+  forgetLive();
+  assert.equal((await client('member1').get(`/bidcom/reviews/${codes[0]}`)).body.data.currentStage, 'closed');
 });
 
 test('older seasons keep their summary text: old sections stay editable and removed ones stay readable', async () => {
@@ -266,7 +346,11 @@ test('older seasons keep their summary text: old sections stay editable and remo
   const kept = (await member.get(`/bidcom/reviews/${codes[0]}`)).body.data.sections;
   const find = (key) => kept.find((s) => s.key === key);
   assert.deepEqual([find('strengths').value, find('strengths').stage, find('strengths').label], ['Great listener.', 'open', 'Strengths']);
-  assert.deepEqual([find('pis').value, find('pis').stage], ['Thoughtful answers.', 'pis']);
+  assert.equal(find('pis'), undefined);
+  await setup({ stage: 'pis' });
+  const pisKept = (await member.get(`/bidcom/reviews/${codes[0]}`)).body.data.sections.find((s) => s.key === 'pis');
+  assert.deepEqual([pisKept.value, pisKept.stage], ['Thoughtful answers.', 'pis']);
+  await admin.delete(`/bidcom/nights/${date}`);
   assert.deepEqual([find('oldNotes').value, find('oldNotes').retired], ['From a removed section.', true]);
 
   assert.equal((await member.post(`/bidcom/reviews/${codes[0]}/lease/strengths`)).status, 200);

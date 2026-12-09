@@ -67,7 +67,7 @@ test('quick votes and discussed marks: lead, chair and admin run them, members v
   const w = await world();
   await rush(w.admin).put(`/bidcom/nights/${w.date}`, nightBody(w));
   const code = (await rush(w.member).get('/bidcom/rushees')).body.data.rushees[0].code;
-  const start = (user, extra = {}) => rush(user).post('/bidcom/votes', { code, kind: 'custom', question: 'Keep in mind for closed night?', ...extra });
+  const start = (user, extra = {}) => rush(user).post('/bidcom/votes', { code, kind: 'pisInvite', ...extra });
 
   for (const user of [w.member, w.brother, w.pledge]) assert.equal((await start(user)).status, 403);
   for (const user of [w.brother, w.pledge]) assert.equal((await rush(user).get('/bidcom/room')).status, 403);
