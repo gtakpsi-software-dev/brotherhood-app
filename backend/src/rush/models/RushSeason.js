@@ -119,6 +119,20 @@ const votingSchema = new mongoose.Schema(
     inCloudThreshold: { type: thresholdSchema, default: () => defaultVoting().inCloudThreshold },
     allowChangeWhileOpen: { type: Boolean, default: true },
     sealedResults: { type: Boolean, default: true },
+    anonymousMid: { type: Boolean, default: true },
+  },
+  { _id: false }
+);
+
+const conversionSchema = new mongoose.Schema(
+  {
+    pledgeClass: {
+      type: new mongoose.Schema({ term: { type: String, enum: TERMS }, year: Number }, { _id: false }),
+      default: undefined,
+    },
+    created: { type: Number, default: 0 },
+    existing: { type: Number, default: 0 },
+    existingRusheeIds: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
   },
   { _id: false }
 );
@@ -127,8 +141,11 @@ const voteLogSchema = new mongoose.Schema(
   {
     type: { type: String, enum: ['mid', 'skip'], required: true },
     rusheeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Rushee' },
+    column: { type: String, default: undefined },
+    prevRank: { type: String, default: undefined },
     by: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     at: { type: Date, default: Date.now },
+    undoneAt: { type: Date, default: undefined },
   },
   { _id: false }
 );
@@ -163,6 +180,10 @@ const rushSeasonSchema = new mongoose.Schema(
     lastBallotId: { type: mongoose.Schema.Types.ObjectId, ref: 'RushBallot', default: null },
     floorRusheeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Rushee', default: null },
     voteLog: { type: [voteLogSchema], default: undefined },
+    midCall: {
+      type: new mongoose.Schema({ rusheeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Rushee' }, keys: { type: [String], default: [] } }, { _id: false }),
+      default: null,
+    },
     revealStartedAt: { type: Date, default: null },
     reveal: {
       type: new mongoose.Schema({ step: { type: Number, min: 0, default: 0 }, shown: { type: Boolean, default: false } }, { _id: false }),
@@ -177,6 +198,11 @@ const rushSeasonSchema = new mongoose.Schema(
       default: () => ({}),
     },
     editedAt: { type: Date, default: null },
+    closedAt: { type: Date, default: null },
+    convertedAt: { type: Date, default: null },
+    conversion: { type: conversionSchema, default: undefined },
+    purgedAt: { type: Date, default: null },
+    purged: { type: mongoose.Schema.Types.Mixed, default: undefined },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true, collection: 'rushseasons' }

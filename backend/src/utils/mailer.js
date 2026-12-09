@@ -45,13 +45,28 @@ const sendCode = async (email, purpose, code, minutes) => {
   <p style="color:#777;font-size:13px">If you didn't ask for this, you can ignore this email.</p>
 </div>`;
 
-  await getTransport().sendMail({
+  await deliver({
     from: { name: process.env.MAIL_FROM || 'AKPsi Georgia Tech', address: process.env.GMAIL_USER },
     to: email,
     subject,
     text,
     html,
   });
+};
+
+const allowedRecipients = () =>
+  (process.env.MAIL_ONLY_TO || '')
+    .split(',')
+    .map((address) => address.trim().toLowerCase())
+    .filter(Boolean);
+
+const deliver = async (message) => {
+  const only = allowedRecipients();
+  if (only.length && !only.includes(String(message.to).toLowerCase())) {
+    console.log(`[mail] held for ${message.to}: "${message.subject}" (MAIL_ONLY_TO)`);
+    return;
+  }
+  await getTransport().sendMail(message);
 };
 
 const escapeHtml = (value) =>
@@ -84,7 +99,7 @@ const sendUpdateLink = async (email, name, url) => {
   <p style="color:#777;font-size:13px">This link is just for you. Please do not forward it.</p>
 </div>`;
 
-  await getTransport().sendMail({
+  await deliver({
     from: { name: process.env.MAIL_FROM || 'AKPsi Georgia Tech', address: process.env.GMAIL_USER },
     to: email,
     subject,

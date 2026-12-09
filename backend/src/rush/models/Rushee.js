@@ -33,6 +33,7 @@ const rusheeSchema = new mongoose.Schema(
     },
     outcome: { type: String, enum: ['bid', 'none'], default: undefined },
     outcomeAt: { type: Date, default: undefined },
+    pledgeUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: undefined },
     createdAt: { type: Date, default: Date.now },
   },
   { collection: 'rushees', versionKey: false }

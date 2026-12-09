@@ -2,9 +2,18 @@ const rateLimit = require('express-rate-limit');
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 20,
+  limit: 300,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
+  message: { error: true, message: 'Too many attempts from this network. Try again in a few minutes.' },
+});
+
+const accountLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  keyGenerator: (req) => `account:${String(req.body?.email || '').trim().toLowerCase()}`,
   message: { error: true, message: 'Too many attempts. Try again in a few minutes.' },
 });
 
@@ -53,7 +62,7 @@ const photoUploadLimiter = rateLimit({
 
 const photoViewLimiter = rateLimit({
   windowMs: 60 * 1000,
-  limit: 600,
+  limit: 3000,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: true, message: 'Too many requests. Wait a moment and try again.' },
@@ -102,6 +111,7 @@ const memberUploadLimiter = rateLimit({
 });
 
 module.exports = {
+  accountLimiter,
   authLimiter,
   searchLimiter,
   editLimiter,

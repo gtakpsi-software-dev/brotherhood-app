@@ -275,6 +275,42 @@ test('publish writes exactly pisAssigned for each rushee and nothing else into i
   assert.deepEqual(untouched(afterRepublish), untouched(beforeRepublish));
 });
 
+test('uninvited rushees with availability stay out of the build, board and publish; publish locks the intake season', async () => {
+  await intake().Season.collection.insertOne({ _id: 'current', seasonId: String(season._id), status: 'open', pis: { locationText: 'Scheller 222', schedulePublishedAt: null } });
+  const invited = await register(season._id, { invites: PIS_INVITE, pis: { availability: [slots[0]._id], flexWindow: true } });
+  const uninvited = [];
+  for (let i = 0; i < 3; i += 1) uninvited.push(await register(season._id, { pis: { availability: [slots[0]._id, slots[1]._id, slots[3]._id], flexWindow: true } }));
+  for (const c of clients) await setAvailability(c, [slots[0], slots[1], slots[3]]);
+
+  const built = await admin.post('/pis/schedule/build');
+  assert.equal(built.status, 200, built.body.message);
+  const { report, board } = built.body.data;
+  assert.equal(report.placed, 1);
+  assert.deepEqual(report.unplaced, []);
+  assert.deepEqual(board.interviews.map((i) => String(i.rusheeId)), [String(await rusheeFor(invited))]);
+  assert.deepEqual(board.rushees.map((r) => String(r.id)), [String(await rusheeFor(invited))]);
+  const count = (slot) => board.slots.find((x) => String(x.id) === String(slot._id)).rusheesAvailable;
+  assert.deepEqual([count(slots[0]), count(slots[1]), count(slots[3])], [1, 0, 0]);
+  assert.equal(await RushPisInterview.countDocuments({ seasonId: season._id }), 1);
+
+  const published = await admin.post('/pis/schedule/publish');
+  assert.equal(published.status, 200, published.body.message);
+  assert.equal(published.body.data.updated, 1);
+  assert.ok((await intake().Registration.collection.findOne({ _id: invited._id })).pisAssigned.startsAt instanceof Date);
+  for (const reg of uninvited) {
+    const stored = await intake().Registration.collection.findOne({ _id: reg._id });
+    assert.equal(stored.pisAssigned ?? null, null);
+    assert.equal(stored.pis.availability.length, 3);
+  }
+  const publicDoc = await intake().Season.collection.findOne({ _id: 'current' });
+  assert.ok(publicDoc.pis.schedulePublishedAt instanceof Date);
+  assert.equal(publicDoc.pis.locationText, 'Scheller 222');
+
+  const saved = await admin.put(`/pis/seasons/${season._id}/settings`, { revealLeadMinutes: 5 });
+  assert.equal(saved.status, 200, saved.body.message);
+  assert.deepEqual((await intake().Season.collection.findOne({ _id: 'current' })).pis.schedulePublishedAt, publicDoc.pis.schedulePublishedAt);
+});
+
 test('reopen clears the published time, removes the interview and flags the registration', async () => {
   const { reg, interview } = await scheduleOne();
   await admin.post('/pis/schedule/publish');

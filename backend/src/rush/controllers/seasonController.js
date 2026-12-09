@@ -7,7 +7,7 @@ const Rushee = require('../models/Rushee');
 const { intake } = require('../intake');
 const { can, permissionMap } = require('../permissions');
 const { httpError, parse, createSeason: createSchema, updateSeason: updateSchema, bidCommittee: committeeSchema, bidcomCriteria: criteriaSchema } = require('../schemas');
-const { presentSeason, presentSeasonSummary, publicSeason } = require('../present');
+const { presentSeason, presentSeasonSummary, presentPurgedSeason, publicSeason } = require('../present');
 const { commentWindow } = require('../windows');
 const { forgetLive, liveSeason } = require('../liveCache');
 const { sortingOf } = require('../board');
@@ -67,6 +67,7 @@ const createSeason = handle('Creating rush season', async (req, res) => {
   if (body.copyFrom) {
     const source = await RushSeason.findById(body.copyFrom).lean();
     if (!source || !can(req.user, 'rush.manage', source)) throw httpError(404, 'The season to copy was not found.');
+    if (source.purgedAt) throw httpError(400, "That season's settings were deleted when it closed. Start from a blank season.");
     copied = copiedSettings(source);
   }
   try {
@@ -85,7 +86,8 @@ const createSeason = handle('Creating rush season', async (req, res) => {
 });
 
 const getSeason = handle('Loading rush season', async (req, res) => {
-  res.status(200).json({ error: false, data: presentSeason(req.season) });
+  const season = req.season;
+  res.status(200).json({ error: false, data: season.purgedAt ? presentPurgedSeason(season) : presentSeason(season) });
 });
 
 const cleanMembers = async (ids) => {
@@ -162,7 +164,7 @@ const updateSeason = handle('Saving rush season', async (req, res) => {
   if (body.voting) Object.entries(body.voting).forEach(([key, value]) => (set[`voting.${key}`] = value));
   set.editedAt = new Date();
   try {
-    const saved = await RushSeason.findByIdAndUpdate(season._id, { $set: set }, { new: true, runValidators: true }).lean();
+    const saved = await RushSeason.findByIdAndUpdate(season._id, { $set: set, ...(body.voting && { $inc: { voteVersion: 1 } }) }, { new: true, runValidators: true }).lean();
     forgetLive();
     res.status(200).json({ error: false, data: presentSeason(saved) });
   } catch (error) {
@@ -173,7 +175,7 @@ const updateSeason = handle('Saving rush season', async (req, res) => {
 const deleteSeason = handle('Deleting rush season', async (req, res) => {
   const season = req.season;
   if (season.status !== 'draft' || season.publishedAt) {
-    throw httpError(409, 'Only a draft that was never published can be deleted.');
+    throw httpError(409, 'Only a draft that was never published can be deleted here. Use Close season to delete a published season and its data.');
   }
   const { Slot } = intake();
   const seasonId = String(season._id);
