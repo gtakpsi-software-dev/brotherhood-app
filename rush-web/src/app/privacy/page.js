@@ -8,7 +8,7 @@ const SECTIONS = [
     title: "What we collect",
     body: [
       "Your name, email, phone number, where you live, major, class year, pronouns if you share them, and how you heard about rush.",
-      "The photo you take or upload and which rush nights you check in to. If you interview with us (PIS), the times you can make and the one you're given.",
+      "The photo you take or upload, which rush nights you check in to, and the times you could interview (PIS). If you interview with us, the time you're given.",
       "We do not ask for your GTID, a password or anything from your other accounts.",
     ],
   },

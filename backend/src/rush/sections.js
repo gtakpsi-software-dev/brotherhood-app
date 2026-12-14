@@ -1,6 +1,6 @@
 const { BIDCOM_STAGES, LEGACY_SECTIONS, defaultBidcomSections, defaultBidcomCriteria } = require('./defaults');
 const { closedNightOf } = require('./nights');
-const { meetingOf } = require('./meetingNight');
+const { meetingOf, nightOf } = require('./meetingNight');
 const { intake } = require('./intake');
 
 const STAGE_KEYS = BIDCOM_STAGES.map((s) => s.key);
@@ -47,17 +47,32 @@ const stageByDate = async (season, now = new Date()) => {
   return 'open';
 };
 
-const currentStage = async (season, now = new Date()) => meetingOf(season)?.stage || stageByDate(season, now);
+const currentStage = async (season, now = new Date()) => meetingOf(season, nightOf(season, now))?.stage || stageByDate(season, now);
 
-const latestNotes = (season, review) => {
+const STAGE_INVITES = { open: 'pis', pis: 'closedNight', closed: null };
+
+const stageIndex = (key) => STAGE_KEYS.indexOf(key);
+
+const reached = (stage, key) => stageIndex(key) <= stageIndex(stage);
+
+const visibleStages = (stage) => BIDCOM_STAGES.filter((s) => reached(stage, s.key));
+
+const stageInvite = (stage) => STAGE_INVITES[stage] || null;
+
+const seenInvites = (stage) => STAGE_KEYS.filter((key) => reached(stage, key)).map(stageInvite).filter(Boolean);
+
+const stageNotes = (season, review) => {
   const filled = reviewSections(season, review).filter((s) => !s.invite && textOf(review, s.key));
-  const stage = [...STAGE_KEYS].reverse().find((key) => filled.some((s) => s.stage === key));
-  if (!stage) return { stage: null, sections: [] };
-  return {
-    stage: { key: stage, label: stageLabel(stage) },
-    sections: filled.filter((s) => s.stage === stage).map((s) => ({ key: s.key, label: s.label, value: review.sections[s.key].value })),
-  };
+  return [...STAGE_KEYS]
+    .reverse()
+    .filter((key) => filled.some((s) => s.stage === key))
+    .map((key) => ({
+      stage: { key, label: stageLabel(key) },
+      sections: filled.filter((s) => s.stage === key).map((s) => ({ key: s.key, label: s.label, value: review.sections[s.key].value })),
+    }));
 };
+
+const latestNotes = (season, review) => stageNotes(season, review)[0] || { stage: null, sections: [] };
 
 const criteriaOf = (season) =>
   (season?.bidcomCriteria?.length ? season.bidcomCriteria : defaultBidcomCriteria()).map((c) => ({ key: c.key, label: c.label, points: [...(c.points || [])] }));
@@ -71,6 +86,11 @@ module.exports = {
   reviewSections,
   writable,
   currentStage,
+  reached,
+  visibleStages,
+  stageInvite,
+  seenInvites,
   latestNotes,
+  stageNotes,
   criteriaOf,
 };

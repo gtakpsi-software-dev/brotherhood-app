@@ -127,6 +127,7 @@ const seasonFields = {
     inCloudThreshold: threshold,
     allowChangeWhileOpen: z.boolean(),
     sealedResults: z.boolean(),
+    anonymousMid: z.boolean(),
   }),
 };
 
@@ -180,16 +181,13 @@ const groupNumber = z.union([z.literal(1), z.literal(2)], { error: 'Pick group 1
 
 const discussed = z.strictObject({ group: groupNumber.optional() });
 
-const QUICK_KINDS = ['move', 'pisInvite', 'closedInvite', 'custom'];
+const QUICK_KINDS = ['move', 'pisInvite', 'closedInvite'];
 
-const quickVote = z
-  .strictObject({
-    code: anonCode,
-    kind: z.enum(QUICK_KINDS, { error: 'Pick a kind of vote.' }),
-    question: text(200, 'Question').optional(),
-    group: groupNumber.optional(),
-  })
-  .refine((body) => body.kind !== 'custom' || Boolean(body.question), 'Write the question.');
+const quickVote = z.strictObject({
+  code: anonCode,
+  kind: z.enum(QUICK_KINDS, { error: 'Pick a kind of vote.' }),
+  group: groupNumber.optional(),
+});
 
 const quickCast = z.strictObject({ choice: z.string().regex(/^[A-Za-z_]{1,20}$/, 'Pick one of the choices.') });
 
@@ -205,9 +203,7 @@ const sectionSave = z.strictObject({
   rev: z.number().int().min(0),
 });
 
-const placement = z.strictObject({ column: columnKey.nullable() });
 
-const confirmPlacement = z.strictObject({ column: columnKey });
 
 const INVITE_STAGES = ['pis', 'closedNight'];
 
@@ -279,6 +275,22 @@ const searchQuery = z.strictObject({
   q: z.string().trim().max(60, 'Search is too long.').default(''),
 });
 
+const closeConvert = z.strictObject({
+  pledgeClass: required(20, 'Pledge class'),
+  emails: z
+    .record(objectId, z.string({ error: 'Each personal email must be text.' }).max(254, 'Emails must be 254 characters or fewer.'), { error: 'Emails must map rushee ids to personal emails.' })
+    .refine((emails) => Object.keys(emails).length <= 500, 'At most 500 emails at a time.'),
+});
+
+const closeMatch = z.strictObject({
+  text: z.string({ error: 'Paste the list as text.' }).max(50000, 'The list is too long. Paste at most 50,000 characters.'),
+});
+
+const closePurge = z.strictObject({
+  confirm: z.string({ error: 'Type the season name to confirm.' }).max(200),
+  skipConvert: z.boolean().optional(),
+});
+
 const readable = (issue) => {
   if (issue.code === 'unrecognized_keys') return `Unknown field: ${issue.keys.join(', ')}.`;
   if (issue.code === 'invalid_type' && issue.input === undefined) return `${issue.path.join('.') || 'A field'} is required.`;
@@ -304,6 +316,9 @@ module.exports = {
   searchQuery,
   bidCommittee,
   bidcomCriteria,
+  closeConvert,
+  closeMatch,
+  closePurge,
   meetingDate,
   meeting,
   discussed,
@@ -313,8 +328,6 @@ module.exports = {
   flag,
   updateFlag,
   sectionSave,
-  placement,
-  confirmPlacement,
   sortingMove,
   inviteStage,
   inviteMark,

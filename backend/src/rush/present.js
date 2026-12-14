@@ -79,6 +79,22 @@ const presentSeason = (season) => ({
   invitesPublishedAt: { pis: season.invitesPublishedAt?.pis || null, closedNight: season.invitesPublishedAt?.closedNight || null },
   hasUnpublishedChanges:
     season.status === 'live' && Boolean(season.editedAt && season.publishedAt && season.editedAt > season.publishedAt),
+  closedAt: season.closedAt || null,
+  convertedAt: season.convertedAt || null,
+  purgedAt: null,
+  createdAt: season.createdAt,
+  updatedAt: season.updatedAt,
+});
+
+const presentPurgedSeason = (season) => ({
+  id: season._id,
+  name: season.name,
+  term: season.term,
+  year: season.year,
+  status: season.status,
+  closedAt: season.closedAt || null,
+  convertedAt: season.convertedAt || null,
+  purgedAt: season.purgedAt,
   createdAt: season.createdAt,
   updatedAt: season.updatedAt,
 });
@@ -90,6 +106,7 @@ const presentSeasonSummary = (season) => ({
   year: season.year,
   status: season.status,
   publishedAt: season.publishedAt || null,
+  purgedAt: season.purgedAt || null,
   updatedAt: season.updatedAt,
 });
 
@@ -102,7 +119,7 @@ const publicSeason = (season, publishedAt) => ({
   registrationClosesAt: season.registrationClosesAt,
   nights: publicNights(season).map((n) => ({ ...presentNight(n), kind: nightKind(n) })),
   form: presentForm(season.form),
-  pis: presentPis(season.pis),
+  pis: { ...presentPis(season.pis), schedulePublishedAt: season.pis?.schedulePublishedAt || null },
   contactEmail: season.contactEmail || '',
   publishedAt,
 });
@@ -176,6 +193,7 @@ module.exports = {
   presentSeason,
   presentSorting,
   presentSeasonSummary,
+  presentPurgedSeason,
   publicSeason,
   presentSlot,
   presentRegistration,

@@ -20,6 +20,7 @@ const votingOf = (season) => {
     inCloudThreshold: { ...base.inCloudThreshold, ...(saved.inCloudThreshold || {}) },
     allowChangeWhileOpen: saved.allowChangeWhileOpen ?? base.allowChangeWhileOpen,
     sealedResults: saved.sealedResults ?? base.sealedResults,
+    anonymousMid: saved.anonymousMid ?? base.anonymousMid,
   };
 };
 

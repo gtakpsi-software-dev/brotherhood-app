@@ -318,6 +318,7 @@ const publishSchedule = handle('Publishing the PIS schedule', async (req, res) =
   if (ops.length) await intake().Registration.collection.bulkWrite(ops, { ordered: false });
   await RushPisInterview.updateMany({ seasonId: season._id }, [{ $set: { publishedAt: now, publishedStartsAt: '$startsAt' } }]);
   await RushSeason.updateOne({ _id: season._id }, { $set: { 'pis.schedulePublishedAt': now } });
+  await intake().Season.updateOne({ _id: 'current', seasonId: String(season._id) }, { $set: { 'pis.schedulePublishedAt': now } });
   forgetLive();
   const fresh = await reloadSeason(season);
   res.status(200).json({ error: false, data: { updated: ops.length, board: presentBoard(fresh, await loadContext(fresh)) } });

@@ -93,3 +93,19 @@ test('only a brother granted rush.vote.run moves the reveal; a pledge in that gr
   assert.equal((await rush(pledge).post('/vote/reveal/cursor', { action: 'back' })).status, 403);
   assert.equal((await rush(brother).get('/vote/state')).body.data.reveal.kind, 'pledgeClass');
 });
+
+test('closing a season is for admins only, even with every rush permission granted', async () => {
+  await setRushAudience('everyone');
+  const owner = as(app, await makeOwner());
+  const brother = await makeUser('brother');
+  const season = await RushSeason.create({ name: 'Spring 2027', term: 'Spring', year: 2027, status: 'live' });
+  await owner.post('/groups', { name: 'Rush', permissions: ['rush.manage', 'rush.pii', 'rush.release', 'rush.bidcom.manage'], members: [brother.id] });
+
+  assert.equal((await rush(brother).get(`/seasons/${season._id}/close`)).status, 403);
+  assert.equal((await rush(brother).post(`/seasons/${season._id}/close/convert`, { pledgeClass: 'Spring 2027', emails: {} })).status, 403);
+  assert.equal((await rush(brother).post(`/seasons/${season._id}/close/match`, { text: 'Pat Lee, pat@example.com' })).status, 403);
+  assert.equal((await rush(brother).post(`/seasons/${season._id}/close/purge`, { confirm: 'Spring 2027', skipConvert: true })).status, 403);
+  const admin = rush(await makeUser('admin'));
+  assert.equal((await admin.get(`/seasons/${season._id}/close`)).status, 200);
+  assert.equal((await admin.post(`/seasons/${season._id}/close/match`, { text: 'Pat Lee, pat@example.com' })).status, 200);
+});

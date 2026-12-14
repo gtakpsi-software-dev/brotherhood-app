@@ -48,6 +48,7 @@ const presentStage = (season, stage, rushee, published, names) => {
   const current = published?.[stage] || null;
   return {
     invited,
+    marked: Boolean(mark),
     reason: mark?.reason || '',
     by: mark?.by ? { id: String(mark.by), name: names.get(String(mark.by)) || 'A brother' } : null,
     at: mark?.at || null,

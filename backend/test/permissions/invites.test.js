@@ -47,3 +47,38 @@ test('invite publishing follows rush.bidcom.manage, not rush.manage', async () =
   assert.equal(published.status, 200, published.body.message);
   assert.equal(published.body.data.updated, 1);
 });
+
+test('invitee emails need rush.pii or admin; bid committee and pledges are refused', async () => {
+  await setRushAudience('everyone');
+  const owner = as(app, await makeOwner());
+  const [member, chair, privacy] = [await makeUser('brother'), await makeUser('brother'), await makeUser('brother')];
+  const [admin, pledge] = [await makeUser('admin'), await makeUser('pledge')];
+  const season = await RushSeason.create({ name: 'Spring 2027', term: 'Spring', year: 2027, status: 'live', bidCommittee: [member.id, chair.id, pledge.id] });
+  await intake().Registration.collection.insertMany(
+    [1, 2, 3].map((n) => ({ seasonId: String(season._id), email: `Sample${n}@Example.com`, firstName: 'Sample', lastName: `Rushee${n}`, checkinToken: `tok000000000000000000${n}`, createdAt: new Date() }))
+  );
+  await owner.post('/groups', { name: 'Bid chair', permissions: ['rush.bidcom.manage'], members: [chair.id] });
+  await owner.post('/groups', { name: 'Rushee info', permissions: ['rush.pii'], members: [privacy.id] });
+
+  const list = (await rush(member).get('/bidcom/invites')).body.data;
+  assert.equal(list.canCopyEmails, false);
+  assert.equal((await rush(admin).get('/bidcom/invites')).body.data.canCopyEmails, true);
+  const codes = list.rushees.map((r) => r.code).sort();
+  await rush(chair).put(`/bidcom/invites/pis/${codes[0]}`, { invited: true });
+  await rush(chair).put(`/bidcom/invites/pis/${codes[1]}`, { invited: true });
+  await rush(chair).post('/bidcom/invites/pis/publish');
+  await rush(chair).put(`/bidcom/invites/pis/${codes[2]}`, { invited: true });
+
+  const path = '/bidcom/invites/pis/emails';
+  for (const user of [member, chair, pledge]) assert.equal((await rush(user).get(path)).status, 403);
+  for (const user of [admin, privacy]) {
+    const res = await rush(user).get(path);
+    assert.equal(res.status, 200, res.body.message);
+    assert.equal(res.body.data.count, 2);
+    assert.equal(res.body.data.emails.length, 2);
+    res.body.data.emails.forEach((email) => assert.match(email, /^sample\d@example\.com$/));
+  }
+  assert.deepEqual((await rush(admin).get('/bidcom/invites/closedNight/emails')).body.data, { stage: 'closedNight', count: 0, emails: [] });
+  assert.equal((await rush(admin).get('/bidcom/invites/nope/emails')).status, 404);
+  assert.equal(await RushAudit.countDocuments({ action: 'invite.emails' }), 3);
+});

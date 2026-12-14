@@ -1,10 +1,11 @@
 const express = require('express');
-const { authenticate, isBrother } = require('../middleware/auth');
+const { authenticate, authenticatePoll, isBrother } = require('../middleware/auth');
 const { editLimiter, lookupLimiter, rushPhotoLimiter, rushLiveLimiter } = require('../middleware/rateLimit');
 const { requireFeature } = require('../utils/features');
 const { requireManageAny, requireStaffAny } = require('./permissions');
-const { seasonWith, withSeason, withSeasonStaff, withSlot, withRegistration, withLive, withLiveCached } = require('./loaders');
+const { seasonWith, withSeason, withSeasonStaff, withClosingSeason, withSlot, withRegistration, withLive, withLiveCached } = require('./loaders');
 const seasons = require('./controllers/seasonController');
+const close = require('./controllers/closeController');
 const slots = require('./controllers/slotController');
 const registrations = require('./controllers/registrationController');
 const roster = require('./controllers/rosterController');
@@ -30,7 +31,9 @@ const limit = (req, res, next) => {
   return (req.method === 'GET' ? lookupLimiter : editLimiter)(req, res, next);
 };
 
-router.use(authenticate, requireFeature('rush', 'Rush is turned off right now.'), isBrother, limit);
+const signedIn = (req, res, next) => (req.method === 'GET' && isLive(req) ? authenticatePoll : authenticate)(req, res, next);
+
+router.use(signedIn, requireFeature('rush', 'Rush is turned off right now.'), isBrother, limit);
 
 router.get('/me', seasons.access);
 router.get('/live', roster.live);
@@ -60,13 +63,12 @@ router.get('/bidcom/invites', withLive('rush.bidcom'), invites.list);
 router.put('/bidcom/invites/:stage/:code', withLive('rush.bidcom'), invites.mark);
 router.post('/bidcom/invites/:stage/fill', withLive('rush.bidcom'), invites.fill);
 router.post('/bidcom/invites/:stage/publish', withLive('rush.bidcom.manage'), invites.publish);
+router.get('/bidcom/invites/:stage/emails', withLive('rush.pii'), invites.emails);
 
 router.get('/bidcom/reviews/:code', withLiveCached('rush.bidcom'), reviews.getReview);
 router.post('/bidcom/reviews/:code/lease/:section', withLive('rush.bidcom'), reviews.takeLease);
 router.delete('/bidcom/reviews/:code/lease/:section', withLive('rush.bidcom'), reviews.dropLease);
 router.put('/bidcom/reviews/:code/sections/:section', withLive('rush.bidcom'), reviews.saveSection);
-router.put('/bidcom/reviews/:code/placement', withLive('rush.bidcom'), reviews.votePlacement);
-router.post('/bidcom/reviews/:code/placement/confirm', withLive('rush.bidcom.manage'), reviews.confirmPlacement);
 
 router.get('/bidcom/room', withLiveCached(BIDCOM_ROOM), rooms.room);
 router.get('/bidcom/nights', withLive(BIDCOM_ROOM), rooms.listNights);
@@ -91,6 +93,10 @@ router.put('/seasons/:id', withSeason, seasons.updateSeason);
 router.delete('/seasons/:id', withSeason, seasons.deleteSeason);
 router.post('/seasons/:id/publish', withSeason, seasons.publishSeason);
 router.post('/seasons/:id/unpublish', withSeason, seasons.unpublishSeason);
+router.get('/seasons/:id/close', withClosingSeason, close.preview);
+router.post('/seasons/:id/close/convert', withClosingSeason, close.convert);
+router.post('/seasons/:id/close/match', withClosingSeason, close.match);
+router.post('/seasons/:id/close/purge', withClosingSeason, close.purge);
 router.put('/seasons/:id/bid-committee', seasonWith('rush.bidcom.manage'), seasons.updateBidCommittee);
 router.put('/seasons/:id/bidcom-criteria', seasonWith('rush.bidcom.manage'), seasons.updateBidcomCriteria);
 router.post('/seasons/:id/nights/:nightId/release', seasonWith('rush.release'), seasons.releaseNight);

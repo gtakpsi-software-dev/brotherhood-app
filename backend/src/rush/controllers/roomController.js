@@ -11,8 +11,8 @@ const { httpError, parse, sinceQuery, anonCode, meetingDate, meeting: meetingSch
 const { namesFor } = require('../roster');
 const { noteVersion, forgetLive } = require('../liveCache');
 const { GROUPS, nightOf, meetingOf, peopleOf, groupOf, leads, groupLabel, same } = require('../meetingNight');
-const { BIDCOM_STAGES, currentStage } = require('../sections');
-const { INVITE_KINDS, motionFor, tallyQuick } = require('../quickVotes');
+const { BIDCOM_STAGES, currentStage, stageLabel } = require('../sections');
+const { INVITE_KINDS, kindsFor, motionFor, tallyQuick } = require('../quickVotes');
 const { reviewByCode, reviewForRushee } = require('./reviewController');
 
 const DUPLICATE_KEY = 11000;
@@ -94,13 +94,19 @@ const buildRoom = async (season) => {
   };
 };
 
-const sharedRoom = async (season) => {
+const sharedRoom = (season) => {
   const key = String(season._id);
+  const version = season.bidcomVersion || 0;
   const entry = entries.get(key);
-  if (entry && entry.expires > Date.now() && entry.state.version === (season.bidcomVersion || 0)) return entry.state;
-  const state = await buildRoom(season);
-  entries.set(key, { state, expires: Date.now() + TTL_MS });
-  return state;
+  if (entry && entry.version === version && (entry.building || entry.expires > Date.now())) return entry.promise;
+  const fresh = { version, building: true, expires: 0 };
+  fresh.promise = buildRoom(season).then((state) => {
+    Object.assign(fresh, { building: false, expires: Date.now() + TTL_MS });
+    return state;
+  });
+  fresh.promise.catch(() => entries.get(key) === fresh && entries.delete(key));
+  entries.set(key, fresh);
+  return fresh.promise;
 };
 
 const presentVote = (vote, userId, { canVote, canEnd }, cards) => {
@@ -150,6 +156,7 @@ const projectRoom = (shared, req) => {
     isLead: lead,
     canManage: manage,
     canStart: Boolean(meeting) && (lead || manage),
+    kinds: meeting ? kindsFor(meeting.stage) : [],
     discussed: shared.discussed,
     votes: visible
       .map((n) => shared.votes[n])
@@ -273,7 +280,7 @@ const startVote = handle('Starting the vote', async (req, res) => {
   if (done && done.group !== n) throw httpError(409, `${groupLabel(done.group)} already discussed ${rushee.anonCode} tonight.`);
   const busy = await otherGroupVoting(season, date, rushee._id, n);
   if (busy) throw httpError(409, `${groupLabel(busy.group)} is voting on ${rushee.anonCode} right now.`);
-  const { question, choices } = motionFor(season, body);
+  const { question, choices } = motionFor(season, body, meeting.stage, stageLabel(meeting.stage));
   const people = peopleOf(group);
   const here = await presentSince(season, date, people);
   const starter = people.find((id) => same(id, req.user.id));

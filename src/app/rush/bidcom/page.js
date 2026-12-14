@@ -195,7 +195,7 @@ function Workspace({ live }) {
               <option key={c.key} value={c.key}>{c.label}</option>
             ))}
           </PillSelect>
-          <div role="tablist" aria-label="Review status" className="no-scrollbar scroll-fade-x flex min-w-0 flex-1 gap-1.5 overflow-x-auto sm:flex-none">
+          <div role="tablist" aria-label={`${data?.stage?.label || "Stage"} notes`} className="no-scrollbar scroll-fade-x flex min-w-0 flex-1 gap-1.5 overflow-x-auto sm:flex-none">
             {STATUS_FILTERS.map((f) => (
               <button
                 key={f.key || "all"}

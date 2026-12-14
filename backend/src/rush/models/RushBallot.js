@@ -15,6 +15,7 @@ const rushBallotSchema = new mongoose.Schema(
       rusheeId: { type: mongoose.Schema.Types.ObjectId, ref: 'Rushee' },
       rusheeIds: { type: [mongoose.Schema.Types.ObjectId], default: undefined },
       userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      column: { type: String, default: undefined },
     },
     motion: { type: String, default: null },
     motionText: { type: String, required: true },
@@ -45,7 +46,7 @@ const rushBallotSchema = new mongoose.Schema(
       default: null,
     },
     revealedAt: { type: Date, default: null },
-    pending: { type: Number, default: 0 },
+    votes: { type: mongoose.Schema.Types.Mixed, default: undefined },
     createdAt: { type: Date, default: Date.now },
   },
   { collection: 'rushballots', versionKey: false }

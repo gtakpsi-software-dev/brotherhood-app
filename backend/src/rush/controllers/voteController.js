@@ -1,63 +1,47 @@
 const mongoose = require('mongoose');
 const { handle } = require('../../controllers/alumniEditController');
+const RushSeason = require('../models/RushSeason');
 const RushBallot = require('../models/RushBallot');
-const RushVote = require('../models/RushVote');
-const { httpError, parse, sinceQuery } = require('../schemas');
-const { cast: castSchema } = require('../voteSchemas');
-const { VOTER_ROLES } = require('../voting');
-const { bumpVote, forBrothers } = require('../voteState');
-
-const DUPLICATE_KEY = 11000;
+const { httpError, parse } = require('../schemas');
+const { cast: castSchema, stateQuery, rushee: rusheeSchema } = require('../voteSchemas');
+const { VOTER_ROLES, COLUMNS } = require('../voting');
+const { forBrothers, stampOf, midKey } = require('../voteState');
+const { patchLive } = require('../liveCache');
 
 const canVote = (req) => VOTER_ROLES.includes(req.user.role) && req.permissions.has('rush.view');
 
-const myVote = async (state, userId) => {
-  if (state.ballot?.status !== 'open') return null;
-  const vote = await RushVote.findOne({ ballotId: state.ballot.id, voterId: userId }).select('choice').lean();
-  return vote?.choice || null;
+const refuse = async (req, body, key) => {
+  const ballot = await RushBallot.findOne({ _id: body.ballotId, seasonId: req.season._id }).select(`status choices allowChange ${key}`).lean();
+  if (!ballot) throw httpError(404, 'Vote not found.');
+  if (ballot.status === 'discussion') throw httpError(409, "Voting hasn't opened yet.");
+  if (ballot.status !== 'open') throw httpError(409, 'This vote is closed.');
+  if (!ballot.choices.some((c) => c.key === body.choice)) throw httpError(400, 'Pick one of the choices.');
+  throw httpError(409, 'You already voted.');
 };
 
-const write = async (ballot, voterId, choice) => {
-  const filter = { ballotId: ballot._id, voterId };
-  const at = new Date();
-  if (!ballot.allowChange) {
-    try {
-      await RushVote.create({ ...filter, choice, at });
-      return true;
-    } catch (error) {
-      if (error.code === DUPLICATE_KEY) throw httpError(409, 'You already voted.');
-      throw error;
-    }
-  }
-  try {
-    const before = await RushVote.findOneAndUpdate(filter, { $set: { choice, at } }, { upsert: true, new: false }).lean();
-    return !before;
-  } catch (error) {
-    if (error.code !== DUPLICATE_KEY) throw error;
-    await RushVote.updateOne(filter, { $set: { choice, at } });
-    return false;
-  }
-};
+const NOT_ARMED = 'Mid can only be called while an In cloud rushee is on the floor and no vote is running.';
 
 const createVoteHandlers = (cache) => {
   const state = handle('Loading the vote', async (req, res) => {
-    const { since } = parse(sinceQuery, req.query);
-    const shared = await cache.get(req.season._id);
-    if (!shared) throw httpError(404, "Rush isn't live right now.");
-    const now = new Date();
-    if (since !== undefined && since === shared.version) {
-      return res.status(200).json({ error: false, data: { unchanged: true, version: shared.version, now } });
-    }
-    const voter = canVote(req);
+    const { since } = parse(stateQuery, req.query);
+    const view = await cache.get(req.season);
+    if (!view) throw httpError(404, "Rush isn't live right now.");
     const runner = req.permissions.has('rush.vote.run');
+    const stamp = stampOf(view.state, runner);
+    const now = new Date();
+    if (since === stamp) return res.status(200).json({ error: false, data: { unchanged: true, version: view.state.version, stamp, now } });
+    const voter = canVote(req);
+    const floorId = view.state.floor?.id;
     res.status(200).json({
       error: false,
       data: {
-        ...(runner ? shared : forBrothers(shared)),
+        ...(runner ? view.state : forBrothers(view.state)),
+        stamp,
         now,
         canVote: voter,
         canRun: runner,
-        myVote: voter ? await myVote(shared, req.user.id) : null,
+        myVote: voter ? view.votes[req.user.id] || null : null,
+        myMidCall: Boolean(voter && floorId && view.keys.includes(midKey(req.season._id, floorId, req.user.id))),
       },
     });
   });
@@ -65,27 +49,50 @@ const createVoteHandlers = (cache) => {
   const castVote = handle('Saving your vote', async (req, res) => {
     if (!canVote(req)) throw httpError(403, 'Only brothers can vote.');
     const body = parse(castSchema, req.body);
-    const ballot = await RushBallot.findOne({ _id: body.ballotId, seasonId: req.season._id }).lean();
-    if (!ballot) throw httpError(404, 'Vote not found.');
-    if (ballot.status === 'discussion') throw httpError(409, "Voting hasn't opened yet.");
-    if (ballot.status === 'closed') throw httpError(409, 'This vote is closed.');
-    if (!ballot.choices.some((c) => c.key === body.choice)) throw httpError(400, 'Pick one of the choices.');
-    const gate = await RushBallot.findOneAndUpdate({ _id: ballot._id, status: 'open' }, { $inc: { pending: 1 } }, { projection: { _id: 1 } }).lean();
-    if (!gate) throw httpError(409, 'This vote is closed.');
-    let inserted;
-    try {
-      inserted = await write(ballot, new mongoose.Types.ObjectId(req.user.id), body.choice);
-    } finally {
-      await RushBallot.updateOne({ _id: ballot._id }, { $inc: { pending: -1 } });
-    }
-    if (inserted) {
-      await bumpVote(req.season._id);
-      cache.forget(req.season._id);
-    }
-    res.status(200).json({ error: false, data: { ballotId: String(ballot._id), choice: body.choice } });
+    const key = `votes.${req.user.id}`;
+    const saved = await RushBallot.findOneAndUpdate(
+      {
+        _id: body.ballotId,
+        seasonId: req.season._id,
+        status: 'open',
+        'choices.key': body.choice,
+        $or: [{ allowChange: true }, { [key]: { $exists: false } }],
+      },
+      { $set: { [key]: body.choice } },
+      { projection: { _id: 1 } }
+    ).lean();
+    if (!saved) await refuse(req, body, key);
+    cache.noteVote(req.season._id, body.ballotId, req.user.id, body.choice);
+    res.status(200).json({ error: false, data: { ballotId: String(saved._id), choice: body.choice } });
   });
 
-  return { state, castVote };
+  const callMid = handle('Calling mid', async (req, res) => {
+    if (!canVote(req)) throw httpError(403, 'Only brothers can call mid.');
+    const { rusheeId } = parse(rusheeSchema, req.body);
+    const season = req.season;
+    const view = await cache.get(season);
+    if (!view?.state.settings.anonymousMid) throw httpError(409, 'Calling mid from phones is turned off.');
+    if (!view.state.midOpen || view.state.floor?.id !== rusheeId || view.state.floor.column !== COLUMNS.IN) throw httpError(409, NOT_ARMED);
+    const id = new mongoose.Types.ObjectId(rusheeId);
+    const mine = midKey(season._id, rusheeId, req.user.id);
+    const armed = { _id: season._id, floorRusheeId: id, currentBallotId: null, revealStartedAt: null };
+    const join = () =>
+      RushSeason.findOneAndUpdate({ ...armed, 'midCall.rusheeId': id }, { $addToSet: { 'midCall.keys': mine } }, { new: true, projection: { midCall: 1 } }).lean();
+    let saved = await join();
+    if (!saved) {
+      saved = await RushSeason.findOneAndUpdate(
+        { ...armed, 'midCall.rusheeId': { $ne: id } },
+        { $set: { midCall: { rusheeId: id, keys: [mine] } } },
+        { new: true, projection: { midCall: 1 } }
+      ).lean();
+    }
+    if (!saved) saved = await join();
+    if (!saved) throw httpError(409, NOT_ARMED);
+    patchLive(season._id, { midCall: saved.midCall });
+    res.status(200).json({ error: false, data: { called: true } });
+  });
+
+  return { state, castVote, callMid };
 };
 
 module.exports = { createVoteHandlers, canVote };

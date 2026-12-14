@@ -5,6 +5,7 @@ const { createVoteHandlers } = require('./controllers/voteController');
 const { createRunHandlers } = require('./controllers/runController');
 const { createRevealHandlers } = require('./controllers/revealController');
 const presenter = require('./controllers/presenterController');
+const { createFloorNotesHandlers } = require('./controllers/floorNotesController');
 
 const createVoteRouter = () => {
   const router = express.Router();
@@ -12,16 +13,21 @@ const createVoteRouter = () => {
   const vote = createVoteHandlers(cache);
   const run = createRunHandlers(cache);
   const reveal = createRevealHandlers(cache);
+  const notes = createFloorNotesHandlers(cache);
   const runner = withLive('rush.vote.run');
 
   router.get('/state', withLiveCached('rush.view'), vote.state);
-  router.post('/', withLive('rush.view'), vote.castVote);
+  router.get('/floor-notes', withLiveCached('rush.view'), notes.floorNotes);
+  router.post('/', withLiveCached('rush.view'), vote.castVote);
+  router.post('/mid-call', withLiveCached('rush.view'), vote.callMid);
 
   router.get('/queue', runner, run.queue);
   router.get('/present', runner, presenter.summary);
   router.post('/floor', runner, run.setFloor);
   router.post('/mid', runner, run.mid);
+  router.post('/mid-call/dismiss', runner, run.dismissMid);
   router.post('/skip', runner, run.skip);
+  router.post('/undo', runner, run.undo);
   router.put('/headcount', runner, run.headcount);
   router.post('/ballots', runner, run.createBallot);
   router.post('/ballots/:ballotId/open', runner, run.openBallot);

@@ -176,6 +176,7 @@ const defaultVoting = () => ({
   inCloudThreshold: { num: 1, den: 2, strict: true },
   allowChangeWhileOpen: true,
   sealedResults: true,
+  anonymousMid: true,
 });
 
 module.exports = {

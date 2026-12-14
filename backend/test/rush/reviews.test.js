@@ -60,56 +60,28 @@ test('one lease per section: holder saves, others wait, stale revs are refused',
 });
 
 test('an expired lease lets someone else take over, and the old holder cannot save', async () => {
-  await alice.post(`/bidcom/reviews/${code}/lease/closedFinal`);
-  await alice.put(`/bidcom/reviews/${code}/sections/closedFinal`, { value: 'Draft.', rev: 0 });
-  await RushBidcomReview.updateOne({ anonCode: code }, { $set: { 'leases.closedFinal.until': new Date(Date.now() - 1000) } });
-  const took = await bob.post(`/bidcom/reviews/${code}/lease/closedFinal`);
+  await alice.post(`/bidcom/reviews/${code}/lease/openNeed`);
+  await alice.put(`/bidcom/reviews/${code}/sections/openNeed`, { value: 'Draft.', rev: 0 });
+  await RushBidcomReview.updateOne({ anonCode: code }, { $set: { 'leases.openNeed.until': new Date(Date.now() - 1000) } });
+  const took = await bob.post(`/bidcom/reviews/${code}/lease/openNeed`);
   assert.equal(took.status, 200);
-  assert.equal((await bob.put(`/bidcom/reviews/${code}/sections/closedFinal`, { value: 'Draft, edited.', rev: 1 })).status, 200);
-  const lost = await alice.put(`/bidcom/reviews/${code}/sections/closedFinal`, { value: 'Mine.', rev: 1 });
+  assert.equal((await bob.put(`/bidcom/reviews/${code}/sections/openNeed`, { value: 'Draft, edited.', rev: 1 })).status, 200);
+  const lost = await alice.put(`/bidcom/reviews/${code}/sections/openNeed`, { value: 'Mine.', rev: 1 });
   assert.equal(lost.status, 409);
-  assert.match(lost.body.message, /^Bob .* is typing in Why final cloud\.$/);
-  await bob.delete(`/bidcom/reviews/${code}/lease/closedFinal`);
-  assert.equal(section((await alice.get(`/bidcom/reviews/${code}`)).body, 'closedFinal').holder, null);
+  assert.match(lost.body.message, /^Bob .* is typing in What we need to see\.$/);
+  await bob.delete(`/bidcom/reviews/${code}/lease/openNeed`);
+  assert.equal(section((await alice.get(`/bidcom/reviews/${code}`)).body, 'openNeed').holder, null);
 });
 
 test('polling with since returns a cheap unchanged reply until something changes', async () => {
   const first = (await alice.get(`/bidcom/reviews/${code}`)).body.data;
   const same = (await alice.get(`/bidcom/reviews/${code}?since=${first.rev}`)).body.data;
   assert.deepEqual(Object.keys(same).sort(), ['now', 'rev', 'unchanged']);
-  await bob.put(`/bidcom/reviews/${code}/placement`, { column: 'IN_CLOUD' });
+  await bob.post(`/bidcom/reviews/${code}/lease/openNeed`);
   const changed = (await alice.get(`/bidcom/reviews/${code}?since=${first.rev}`)).body.data;
   assert.equal(changed.unchanged, undefined);
-  assert.equal(changed.placement.tally.IN_CLOUD, 1);
+  assert.ok(changed.rev > first.rev);
   assert.equal((await alice.get(`/bidcom/reviews/${code}?since=abc`)).status, 400);
-});
-
-test('placement votes tally, and an admin confirm moves the board card', async () => {
-  assert.equal((await alice.put(`/bidcom/reviews/${code}/placement`, { column: 'IN_CLOUD' })).status, 200);
-  await bob.put(`/bidcom/reviews/${code}/placement`, { column: 'MID_CLOUD' });
-  assert.equal((await bob.put(`/bidcom/reviews/${code}/placement`, { column: 'SPACE' })).status, 400);
-  const review = (await alice.get(`/bidcom/reviews/${code}`)).body.data;
-  assert.equal(review.placement.tally.IN_CLOUD, 1);
-  assert.equal(review.placement.tally.MID_CLOUD, 1);
-  assert.equal(review.placement.mine, 'IN_CLOUD');
-
-  assert.equal((await alice.post(`/bidcom/reviews/${code}/placement/confirm`, { column: 'MID_CLOUD' })).status, 403);
-  const before = (await alice.get('/sorting')).body.data;
-  assert.equal(before.cards[0].column, 'UNSORTED');
-  const confirmed = await admin.post(`/bidcom/reviews/${code}/placement/confirm`, { column: 'MID_CLOUD' });
-  assert.equal(confirmed.status, 200);
-  assert.equal(confirmed.body.data.placement.placedColumn, 'MID_CLOUD');
-
-  const board = (await alice.get(`/sorting?since=${before.version}`)).body.data;
-  assert.ok(board.version > before.version);
-  assert.equal(board.cards[0].column, 'MID_CLOUD');
-  assert.ok(board.cards[0].movedBy);
-  const row = (await alice.get('/bidcom/rushees')).body.data.rushees[0];
-  assert.equal(row.status, 'placed');
-  assert.equal(row.column, 'MID_CLOUD');
-
-  await alice.put(`/bidcom/reviews/${code}/placement`, { column: null });
-  assert.equal((await alice.get(`/bidcom/reviews/${code}`)).body.data.placement.mine, null);
 });
 
 test('summary sections follow the season settings', async () => {

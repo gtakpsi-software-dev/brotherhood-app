@@ -34,6 +34,34 @@ const presentCard = (season, rushee, registration, { reveal, canEdit, names }) =
   };
 };
 
+const BOARD_TTL_MS = 10000;
+const boards = new Map();
+
+const buildBoard = async (season) => {
+  const versionNow = async () => (await RushSeason.findById(season._id).select('boardVersion').lean())?.boardVersion || 0;
+  const before = await versionNow();
+  let rows = await loadBoard(season);
+  const version = await versionNow();
+  if (version !== before) rows = await loadBoard(season);
+  const names = await namesFor(rows.map(({ rushee }) => rushee.sort?.movedBy).filter(Boolean));
+  return { version, rows, names };
+};
+
+const sharedBoard = (season) => {
+  const key = String(season._id);
+  const wanted = season.boardVersion || 0;
+  const entry = boards.get(key);
+  if (entry && entry.version >= wanted && (entry.building || entry.expires > Date.now())) return entry.promise;
+  const fresh = { version: wanted, building: true, expires: 0 };
+  fresh.promise = buildBoard(season).then((built) => {
+    Object.assign(fresh, { version: Math.max(wanted, built.version), building: false, expires: Date.now() + BOARD_TTL_MS });
+    return built;
+  });
+  fresh.promise.catch(() => boards.get(key) === fresh && boards.delete(key));
+  boards.set(key, fresh);
+  return fresh.promise;
+};
+
 const board = handle('Loading the sorting board', async (req, res) => {
   const { since } = parse(sinceQuery, req.query);
   const season = req.season;
@@ -41,12 +69,7 @@ const board = handle('Loading the sorting board', async (req, res) => {
   if (since !== undefined && since === cachedVersion) {
     return res.status(200).json({ error: false, data: { unchanged: true, version: cachedVersion, now: new Date() } });
   }
-  const versionNow = async () => (await RushSeason.findById(season._id).select('boardVersion').lean())?.boardVersion || 0;
-  const before = await versionNow();
-  let rows = await loadBoard(season);
-  const version = await versionNow();
-  if (version !== before) rows = await loadBoard(season);
-  const names = await namesFor(rows.map(({ rushee }) => rushee.sort?.movedBy).filter(Boolean));
+  const { version, rows, names } = await sharedBoard(season);
   const reveal = revealFor(req);
   const canEdit = req.permissions.has('rush.sorting.edit');
   const cards = [...rows]

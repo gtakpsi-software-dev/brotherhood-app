@@ -7,6 +7,7 @@ const { authenticate, isBrother } = require('../../src/middleware/auth');
 const { requireFeature } = require('../../src/utils/features');
 const { createVoteRouter } = require('../../src/rush/voteRoutes');
 const { passes, tally, nextTimer } = require('../../src/rush/voting');
+const mongoose = require('mongoose');
 
 let app;
 let season;
@@ -191,7 +192,10 @@ test('a second vote is refused when changes are off', async () => {
   assert.equal((await brother.post('/vote', { ballotId: ballot.id, choice: 'yes' })).status, 200);
   const again = await brother.post('/vote', { ballotId: ballot.id, choice: 'no' });
   assert.equal(again.status, 409);
-  assert.equal((await RushVote.findOne({ ballotId: ballot.id }).lean()).choice, 'yes');
+  assert.equal(again.body.message, 'You already voted.');
+  assert.deepEqual(Object.values((await RushBallot.findById(ballot.id).lean()).votes), ['yes']);
+  await admin.post(`/vote/ballots/${ballot.id}/close`);
+  assert.deepEqual((await RushVote.find({ ballotId: ballot.id }).lean()).map((v) => v.choice), ['yes']);
 });
 
 test('80 brothers voting at once are counted exactly', async () => {
@@ -204,7 +208,24 @@ test('80 brothers voting at once are counted exactly', async () => {
   await admin.post(`/vote/ballots/${ballot.id}/close`);
   const saved = await RushBallot.findById(ballot.id).lean();
   assert.deepEqual(saved.result, { yes: 50, no: 20, abstain: 10, passed: true });
-  assert.equal(saved.pending, 0);
+  assert.equal(saved.votes, undefined);
+  assert.equal(await RushVote.countDocuments({ ballotId: ballot.id }), 80);
+  assert.equal(await RushVote.countDocuments({ voterId: { $exists: true } }), 0);
+});
+
+test('votes saved as linked rows by an older server still count once at close, then lose their voter', async () => {
+  const ballot = await openBid();
+  const [early, late] = await makeUsers('brother', 2);
+  await RushVote.collection.insertMany([
+    { ballotId: new mongoose.Types.ObjectId(ballot.id), voterId: new mongoose.Types.ObjectId(early.id), choice: 'no', at: new Date() },
+    { ballotId: new mongoose.Types.ObjectId(ballot.id), voterId: new mongoose.Types.ObjectId(late.id), choice: 'no', at: new Date() },
+  ]);
+  await as(app, late).post('/vote', { ballotId: ballot.id, choice: 'yes' });
+  await brother.post('/vote', { ballotId: ballot.id, choice: 'yes' });
+  await admin.post(`/vote/ballots/${ballot.id}/close`);
+  assert.deepEqual((await RushBallot.findById(ballot.id).lean()).result, { yes: 2, no: 1, abstain: 0, passed: true });
+  assert.equal(await RushVote.countDocuments({ ballotId: ballot.id }), 3);
+  assert.equal(await RushVote.countDocuments({ voterId: { $exists: true } }), 0);
 });
 
 test('saying mid moves an In cloud rushee to Mid without a ballot', async () => {
@@ -500,13 +521,12 @@ test('the sorting board cannot move a rushee on the floor or under a vote', asyn
   const code = rushees[3].anonCode;
   const versionOf = async () => (await Rushee.findById(rushees[3]._id).lean()).sort.version || 0;
   const move = async (column) => admin.patch(`/sorting/${code}`, { column, version: await versionOf() });
-  const confirm = () => admin.post(`/bidcom/reviews/${code}/placement/confirm`, { column: 'OUT_CLOUD' });
 
   await admin.post('/vote/floor', { rusheeId: id(3) });
   const refused = await move('OUT_CLOUD');
   assert.equal(refused.status, 409);
   assert.match(refused.body.message, /on the floor/);
-  assert.equal((await confirm()).status, 409);
+  assert.equal((await move('IN_CLOUD')).status, 409);
   assert.equal((await admin.patch(`/sorting/${code}`, { tags: [], version: await versionOf() })).status, 200);
 
   const ballot = await startBid(3);

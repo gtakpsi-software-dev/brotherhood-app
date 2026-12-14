@@ -287,3 +287,34 @@ test('closed night check-in warns about people without a closed night invite but
   assert.equal(done.body.data.notInvited, true);
   assert.equal(JSON.stringify(uninvited.body).includes('Scheller'), false);
 });
+
+test('undecided counts rushees with no mark for a stage, apart from marked not invited', async () => {
+  const code = await codes();
+  await member.put(`/bidcom/invites/pis/${code.Avery}`, { invited: true });
+  await member.put(`/bidcom/invites/pis/${code.Blake}`, { invited: false, reason: 'Quiet at Night 1.' });
+  const data = (await member.get('/bidcom/invites')).body.data;
+  assert.deepEqual([data.stages.pis.invited, data.stages.pis.notInvited, data.stages.pis.undecided], [1, 1, 1]);
+  assert.deepEqual([data.stages.closedNight.invited, data.stages.closedNight.notInvited, data.stages.closedNight.undecided], [0, 0, 3]);
+  const marks = Object.fromEntries(data.rushees.map((r) => [r.code, r.invites.pis]));
+  assert.deepEqual([marks[code.Avery].marked, marks[code.Blake].marked, marks[code.Casey].marked], [true, true, false]);
+  assert.equal(data.rushees.some((r) => 'placedColumn' in r), false);
+});
+
+test('copying emails lists published invitees for that stage only', async () => {
+  const code = await codes();
+  for (const name of ['Avery', 'Blake', 'Casey']) await admin.put(`/bidcom/invites/pis/${code[name]}`, { invited: true });
+  await admin.put(`/bidcom/invites/closedNight/${code.Avery}`, { invited: true });
+  assert.equal((await admin.get('/bidcom/invites/pis/emails')).body.data.count, 0);
+  await publish('pis');
+  await publish('closedNight');
+  await admin.put(`/bidcom/invites/pis/${code.Casey}`, { invited: false });
+  const pis = (await admin.get('/bidcom/invites/pis/emails')).body.data;
+  const avery = (await stored('Avery')).email.toLowerCase();
+  const casey = (await stored('Casey')).email.toLowerCase();
+  const blake = (await stored('Blake')).email.toLowerCase();
+  assert.deepEqual(pis.emails, [avery, blake, casey].sort());
+  assert.equal(pis.count, 3);
+  assert.deepEqual((await admin.get('/bidcom/invites/closedNight/emails')).body.data.emails, [avery]);
+  assert.equal((await member.get('/bidcom/invites/pis/emails')).status, 403);
+  assert.equal((await pledge.get('/bidcom/invites/pis/emails')).status, 403);
+});

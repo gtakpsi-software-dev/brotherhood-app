@@ -23,7 +23,6 @@ describe('pis', () => {
     n += 1;
     email = `pis${n}@example.edu`;
     token = await t.register(email);
-    await h.invitePis(email);
   });
 
   const save = (slots, flexWindow = false, as = token) =>
@@ -139,9 +138,8 @@ describe('pis', () => {
     const closesAt = new Date(Date.now() - h.HOUR);
     await h.setSeason({ 'pis.availabilityClosesAt': closesAt });
     const pub = await t.api().get('/v1/season').expect(200);
-    assert.ok(!('pis' in pub.body.season));
+    assert.equal(pub.body.season.pis.availabilityClosesAt, closesAt.toISOString());
     const me = await t.as(token).get('/v1/me').expect(200);
-    assert.equal(me.body.registration.invites.pis.availabilityClosesAt, closesAt.toISOString());
     assert.equal(me.body.registration.pisEditable, false);
     const res = await save([a], true).expect(403);
     assert.match(res.body.message, /availability is closed/);
@@ -168,9 +166,33 @@ describe('pis', () => {
     assert.equal((await stored()).flexWindow, false);
   });
 
-  it('shows the assigned interview on /me', async () => {
+  it('locks availability for everyone once the schedule is published, unless a manager reopened them', async () => {
     const a = await h.createSlot({ startsInHours: 48 });
     await save([a]).expect(200);
+    await h.setSeason({ 'pis.schedulePublishedAt': new Date() });
+    const pub = await t.api().get('/v1/season').expect(200);
+    assert.ok(!('schedulePublishedAt' in pub.body.season.pis));
+    assert.ok(!/schedulePublished/.test(JSON.stringify(pub.body)));
+    const me = (await t.as(token).get('/v1/me').expect(200)).body.registration;
+    assert.equal(me.pisEditable, false);
+    assert.equal(me.pisAssigned, null);
+    assert.deepEqual(me.pis.availability, [String(a._id)]);
+    assert.ok(!/schedulePublished|invite/i.test(JSON.stringify(me)));
+    const res = await save([a], true).expect(403);
+    assert.match(res.body.message, /availability is closed/);
+    assert.equal((await stored()).flexWindow, false);
+    await t.as(token).get('/v1/pis/slots').expect(200);
+
+    await assign({ pisReopenedAt: new Date() });
+    assert.equal((await t.as(token).get('/v1/me').expect(200)).body.registration.pisEditable, true);
+    await save([a], true).expect(200);
+    assert.equal((await stored()).flexWindow, true);
+  });
+
+  it('shows the assigned interview on /me to a PIS invitee', async () => {
+    const a = await h.createSlot({ startsInHours: 48 });
+    await save([a]).expect(200);
+    await h.invitePis(email);
     await assign({ pisAssigned: ASSIGNED });
     const me = await t.as(token).get('/v1/me').expect(200);
     const reg = me.body.registration;
@@ -198,6 +220,8 @@ describe('pis', () => {
     const stranger = await t.signIn(`nopis${n}@example.edu`);
     const res = await save([a], false, stranger).expect(404);
     assert.equal(res.body.message, "You haven't registered yet.");
+    const slots = await t.as(stranger).get('/v1/pis/slots').expect(404);
+    assert.equal(slots.body.message, "You haven't registered yet.");
     assert.equal(await h.models.Registration.countDocuments({ email: `nopis${n}@example.edu` }), 0);
   });
 

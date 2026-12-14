@@ -33,6 +33,32 @@ function InfoList({ registration }) {
   );
 }
 
+function Availability({ season, registration }) {
+  const picked = registration.pis?.availability?.length || 0;
+  const editable = registration.pisEditable;
+  const flexMinutes = season?.pis?.flexWindowMinutes || 30;
+
+  let summary;
+  if (!editable) summary = picked ? "Your times are saved." : "Picking times is closed.";
+  else if (!picked) summary = "No times picked yet.";
+  else summary = [`${picked === 1 ? "1 time" : `${picked} times`} picked`, registration.pis.flexWindow && `flex ±${flexMinutes} min`].filter(Boolean).join(" · ");
+
+  return (
+    <Card
+      title="Interview availability"
+      action={
+        editable && (
+          <Button href="/me/pis" variant="ghost" size="sm" className="-my-2 -mr-3">
+            {picked ? "Change" : "Pick times"}
+          </Button>
+        )
+      }
+    >
+      <p className="text-ink-soft">{summary}</p>
+    </Card>
+  );
+}
+
 function Withdraw({ onDone }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -79,7 +105,7 @@ function Withdraw({ onDone }) {
 
 export default function ProfilePage() {
   const router = useRouter();
-  const { email, registration, readOnly, canEdit, onWithdrawn } = useMe();
+  const { season, email, registration, readOnly, canEdit, onWithdrawn } = useMe();
   const photoUrl = usePhotoUrl(registration.hasPhoto, registration.photo?.updatedAt);
 
   const signOut = () => {
@@ -120,6 +146,8 @@ export default function ProfilePage() {
       >
         <InfoList registration={registration} />
       </Card>
+
+      <Availability season={season} registration={registration} />
 
       <Card title="Account">
         <p className="text-sm text-muted">Signed in as</p>

@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { SpeakerWaveIcon, SpeakerXMarkIcon } from "@heroicons/react/24/outline";
 import { rushAPI } from "@/lib/api";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Countdown from "@/components/rush/Countdown";
-import AttendanceBadges, { ColumnBadge } from "@/components/rush/FloorBadges";
+import AttendanceBadges from "@/components/rush/FloorBadges";
 import LiveGate from "@/components/rush/LiveGate";
+import MidStamp from "@/components/rush/MidStamp";
 import RevealProjector from "@/components/rush/RevealProjector";
 import RusheePhoto from "@/components/rush/RusheePhoto";
 import ScoreAverages from "@/components/rush/ScoreAverages";
+import useChime, { useTimerEnd } from "@/components/rush/useChime";
 import usePoll from "@/components/rush/usePoll";
 import useVoteState from "@/components/rush/useVoteState";
-import { factsLine, votesLabel } from "@/components/rush/voteText";
+import { COLUMN_LABEL, factsLine, votesLabel } from "@/components/rush/voteText";
 
 const RUN_ONLY = { title: "Presenter view", description: "Only the vote runner can open the projector screen." };
 const SUMMARY_POLL_MS = 15000;
@@ -21,6 +24,17 @@ const card = `self-center py-[4.5vh] ${panel}`;
 const figure = "font-sans font-medium leading-none tabular-nums text-paper";
 
 const EMPTY = { stage: null, sections: [] };
+const FLASH_MS = 1900;
+
+const phaseOf = ({ floor, progress, ballot, reveal }) => {
+  if (reveal) return null;
+  if (ballot?.kind === "inCloud") return "In cloud vote";
+  if (ballot && ballot.kind !== "bid") return "Motion";
+  if (!floor) return null;
+  const cloud = COLUMN_LABEL[floor.column] || floor.column;
+  if (progress?.total) return `${cloud} · ${progress.position} of ${progress.total}`;
+  return floor.column === "VOTED_ON" ? `${cloud} · re-vote` : cloud;
+};
 
 function useSummary(floorId) {
   const [summary, setSummary] = useState({ floorId: null, ...EMPTY });
@@ -62,7 +76,7 @@ function Centered({ title, children }) {
   );
 }
 
-function Status({ ballot, headcount, skew }) {
+function Status({ ballot, headcount, skew, flash }) {
   if (!ballot) return <p className={`${label} text-center text-[2.6vh]`}>On the floor</p>;
   if (ballot.status === "discussion") {
     return (
@@ -71,7 +85,7 @@ function Status({ ballot, headcount, skew }) {
         skew={skew}
         tone="dark"
         labelClassName="font-display text-[2.6vh]"
-        digitsClassName="mt-[2vh] text-[10vh]"
+        digitsClassName={`mt-[2vh] text-[10vh] ${flash ? "animate-flash motion-reduce:animate-none" : ""}`}
         barClassName="mt-[2.6vh] h-[0.7vh]"
       />
     );
@@ -144,7 +158,7 @@ function Summary({ summary }) {
   );
 }
 
-function OnFloor({ floor, scores, attendance, ballot, headcount, skew, summary }) {
+function OnFloor({ floor, scores, attendance, ballot, headcount, skew, summary, flash }) {
   const facts = [factsLine(floor), floor.pronouns].filter(Boolean).join(" · ");
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[min(22vw,36vh)_minmax(0,1fr)_min(24vw,42vh)] gap-[2.2vw]">
@@ -158,11 +172,10 @@ function OnFloor({ floor, scores, attendance, ballot, headcount, skew, summary }
       <Summary summary={summary} />
       <div className="flex min-h-0 min-w-0 flex-col gap-[1.8vh]">
         <div className={`py-[2.6vh] ${panel}`}>
-          <Status ballot={ballot} headcount={headcount} skew={skew} />
+          <Status ballot={ballot} headcount={headcount} skew={skew} flash={flash} />
         </div>
         <div className={`min-h-0 flex-1 space-y-[1.8vh] overflow-hidden py-[2.2vh] ${panel}`}>
-          <ColumnBadge column={floor.column} size="screen" tone="dark" />
-          <ScoreAverages scores={scores} size="screen" tone="dark" className="border-t border-paper/15 pt-[1.8vh]" />
+          <ScoreAverages scores={scores} size="screen" tone="dark" />
           <AttendanceBadges attendance={attendance} size="screen" tone="dark" className="border-t border-paper/15 pt-[1.8vh]" />
         </div>
       </div>
@@ -170,22 +183,24 @@ function OnFloor({ floor, scores, attendance, ballot, headcount, skew, summary }
   );
 }
 
-function Motion({ ballot, headcount, skew }) {
+function Motion({ ballot, headcount, skew, flash }) {
   const title = ballot.subject.type === "group" ? `In cloud · ${ballot.subject.count} ${ballot.subject.count === 1 ? "rushee" : "rushees"}` : ballot.motionText;
   return (
     <div className="grid flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-[4vw]">
       <p className="font-display text-[8vh] uppercase leading-tight tracking-[0.06em] text-paper">{title}</p>
       <div className={`w-[26vw] ${card}`}>
-        <Status ballot={ballot} headcount={headcount} skew={skew} />
+        <Status ballot={ballot} headcount={headcount} skew={skew} flash={flash} />
       </div>
     </div>
   );
 }
 
-function Stage({ state, skew, summary }) {
+function Stage({ state, skew, summary, flash }) {
   const { floor, scores, attendance, ballot, lastClosed, revealStarted, reveal, headcount } = state;
-  if (floor) return <OnFloor floor={floor} scores={scores} attendance={attendance} ballot={ballot?.kind === "bid" ? ballot : null} headcount={headcount} skew={skew} summary={summary} />;
-  if (ballot && !(reveal && ballot.kind === "inCloud")) return <Motion ballot={ballot} headcount={headcount} skew={skew} />;
+  if (floor) {
+    return <OnFloor floor={floor} scores={scores} attendance={attendance} ballot={ballot?.kind === "bid" ? ballot : null} headcount={headcount} skew={skew} summary={summary} flash={flash} />;
+  }
+  if (ballot && !(reveal && ballot.kind === "inCloud")) return <Motion ballot={ballot} headcount={headcount} skew={skew} flash={flash} />;
   if (reveal) return <RevealProjector reveal={reveal} ballot={ballot} headcount={headcount} />;
   if (lastClosed) return <Centered title="Vote closed">Results are sealed until the end.</Centered>;
   if (revealStarted) return <Centered title="Reading results" />;
@@ -196,6 +211,18 @@ function Presenter({ live }) {
   const { state, error, skew } = useVoteState();
   const summary = useSummary(state?.floor?.id || null);
   const [full, setFull] = useState(false);
+  const [flash, setFlash] = useState(false);
+  const chime = useChime();
+  const flashTimer = useRef(null);
+  const discussion = state?.ballot?.status === "discussion" ? state.ballot.timer : null;
+
+  useTimerEnd(discussion, skew, () => {
+    chime.play();
+    setFlash(true);
+    clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlash(false), FLASH_MS);
+  });
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
 
   useEffect(() => {
     const sync = () => setFull(Boolean(document.fullscreenElement));
@@ -203,7 +230,12 @@ function Presenter({ live }) {
     return () => document.removeEventListener("fullscreenchange", sync);
   }, []);
 
-  const goFull = () => document.documentElement.requestFullscreen?.().catch(() => {});
+  const goFull = () => {
+    chime.enable();
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+  const phase = state ? phaseOf(state) : null;
+  const control = "flex items-center gap-1.5 rounded-full border border-paper/30 px-4 py-2 text-xs uppercase tracking-[0.16em] text-paper/70 hover:text-paper";
 
   return (
     <div className="flex h-full flex-col bg-navy-deep px-[4vw] py-[4vh] text-paper">
@@ -211,13 +243,23 @@ function Presenter({ live }) {
         <p className="font-display text-[2.6vh] uppercase tracking-[0.2em] text-paper/70">
           <span className="text-gold-light">ΑΚΨ</span> · {live.season.name} · {state?.reveal ? "Results" : "Bid vote"}
         </p>
-        {!full && (
-          <button type="button" onClick={goFull} className="rounded-full border border-paper/30 px-4 py-2 text-xs uppercase tracking-[0.16em] text-paper/70 hover:text-paper">
-            Full screen
-          </button>
-        )}
+        <div className="flex items-center gap-[1.4vw]">
+          {phase && <p className="font-display text-[2.6vh] uppercase tracking-[0.2em] text-gold-light">{phase}</p>}
+          {!full && (
+            <>
+              <button type="button" onClick={chime.toggle} aria-pressed={chime.on} className={control}>
+                {chime.on ? <SpeakerWaveIcon className="h-4 w-4" aria-hidden /> : <SpeakerXMarkIcon className="h-4 w-4" aria-hidden />}
+                {chime.on ? "Sound on" : "Sound off"}
+              </button>
+              <button type="button" onClick={goFull} className={control}>
+                Full screen
+              </button>
+            </>
+          )}
+        </div>
       </header>
-      {state ? <Stage state={state} skew={skew} summary={summary} /> : <Centered title={error ? "Reconnecting" : "Loading"} />}
+      {state ? <Stage state={state} skew={skew} summary={summary} flash={flash} /> : <Centered title={error ? "Reconnecting" : "Loading"} />}
+      <MidStamp lastMid={state?.lastMid} skew={skew} size="screen" />
       {state && error && <p className="pt-[2vh] text-[2vh] text-paper/60">{error}</p>}
     </div>
   );

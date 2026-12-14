@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { appPath } from "@/lib/navigation";
 import { isFocusedRoute } from "@/lib/navigation";
 import { useAuth } from "@/lib/AuthContext";
 
@@ -11,7 +12,7 @@ const socials = [
 ];
 
 export default function Footer() {
-  const pathname = usePathname();
+  const pathname = appPath(usePathname());
   const { isSignedIn, isLoading } = useAuth();
   if (pathname === "/" && (isLoading || !isSignedIn)) return null;
   const focused = isFocusedRoute(pathname) && !pathname.startsWith("/auth") && !pathname.startsWith("/alumni-update");

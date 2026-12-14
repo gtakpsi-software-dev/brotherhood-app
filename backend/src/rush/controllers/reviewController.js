@@ -2,15 +2,12 @@ const mongoose = require('mongoose');
 const { handle } = require('../../controllers/alumniEditController');
 const Rushee = require('../models/Rushee');
 const RushBidcomReview = require('../models/RushBidcomReview');
-const { httpError, parse, sectionSave, placement: placementSchema, confirmPlacement: confirmSchema, sinceQuery, anonCode } = require('../schemas');
+const { httpError, parse, sectionSave, sinceQuery, anonCode } = require('../schemas');
 const { namesFor } = require('../roster');
-const { sortingOf, lastRank, bumpBoard } = require('../board');
-const { sectionsOf, reviewSections, writable, currentStage, BIDCOM_STAGES } = require('../sections');
+const { sectionsOf, reviewSections, writable, currentStage, reached, visibleStages, stageInvite, seenInvites, stageLabel } = require('../sections');
 const { presentInvites, markers } = require('../invites');
 const { intake } = require('../intake');
 const { nightOf, groupLabel } = require('../meetingNight');
-const { rankBetween } = require('../ranks');
-const { voteLock } = require('../voteState');
 
 const DUPLICATE_KEY = 11000;
 const LEASE_MS = 15 * 1000;
@@ -30,7 +27,14 @@ const sectionOf = (req) => {
   throw httpError(404, 'Unknown summary section.');
 };
 
-const columnsOf = (season) => sortingOf(season).columns;
+const editableOf = async (req) => {
+  const section = sectionOf(req);
+  const stage = await currentStage(req.season);
+  if (section.stage !== stage) {
+    throw httpError(409, reached(stage, section.stage) ? `${stageLabel(section.stage)} notes are read only now.` : `${stageLabel(section.stage)} notes open later.`);
+  }
+  return section;
+};
 
 const reviewForRushee = async (season, rushee) => {
   const filter = { seasonId: season._id, rusheeId: rushee._id };
@@ -39,7 +43,7 @@ const reviewForRushee = async (season, rushee) => {
   try {
     return await RushBidcomReview.findOneAndUpdate(
       filter,
-      { $setOnInsert: { anonCode: rushee.anonCode, rev: 0, sections: {}, leases: {}, placementVotes: {} } },
+      { $setOnInsert: { anonCode: rushee.anonCode, rev: 0, sections: {}, leases: {} } },
       { upsert: true, new: true }
     ).lean();
   } catch (error) {
@@ -78,31 +82,31 @@ const activeLease = (lease, now) => (lease?.userId && new Date(lease.until) > no
 
 const presentReview = async (review, season, userId) => {
   const now = new Date();
-  const sections = reviewSections(season, review);
-  const leases = sections.map((s) => activeLease(review.leases?.[s.key], now));
-  const votes = Object.entries(review.placementVotes || {}).filter(([, column]) => column);
   const [invites, stage] = await Promise.all([invitesFor(season, review.rusheeId), currentStage(season, now)]);
+  const sections = reviewSections(season, review).filter((s) => reached(stage, s.stage));
+  const leases = sections.map((s) => activeLease(review.leases?.[s.key], now));
+  const shownInvites = seenInvites(stage);
   const discussed = review.discussed || [];
   const names = await namesFor([
     ...sections.map((s) => review.sections?.[s.key]?.updatedBy).filter(Boolean),
     ...leases.filter(Boolean).map((l) => l.userId),
-    ...votes.map(([id]) => id),
-    ...(review.placedBy ? [review.placedBy] : []),
     ...(invites ? markers([invites.rushee]) : []),
     ...discussed.map((d) => d.by).filter(Boolean),
   ]);
   const date = nightOf(season, now);
   const person = (id) => (id ? { id: String(id), name: names.get(String(id)) || 'A brother' } : null);
-  const tally = Object.fromEntries(columnsOf(season).map((c) => [c.key, votes.filter(([, column]) => column === c.key).length]));
   return {
     code: review.anonCode,
     rev: review.rev || 0,
     now,
-    stages: BIDCOM_STAGES,
+    stages: visibleStages(stage),
     currentStage: stage,
-    invites: invites ? presentInvites(season, invites.rushee, invites.published, names) : null,
+    stageInvite: stageInvite(stage),
+    invites: invites
+      ? Object.fromEntries(Object.entries(presentInvites(season, invites.rushee, invites.published, names)).filter(([key]) => shownInvites.includes(key)))
+      : null,
     discussed: discussed.map((d) => presentDiscussed(d, person, date)),
-    quickResults: (review.quickResults || []).map((r) => ({
+    quickResults: (review.quickResults || []).filter((r) => reached(stage, r.stage)).map((r) => ({
       id: String(r.voteId),
       date: r.date,
       stage: r.stage,
@@ -132,14 +136,6 @@ const presentReview = async (review, season, userId) => {
         holder: lease ? { ...person(lease.userId), until: lease.until, mine: String(lease.userId) === String(userId) } : null,
       };
     }),
-    placement: {
-      votes: votes.map(([id, column]) => ({ ...person(id), column, mine: id === String(userId) })),
-      tally,
-      mine: review.placementVotes?.[String(userId)] || null,
-      placedColumn: review.placedColumn || null,
-      placedBy: person(review.placedBy),
-      placedAt: review.placedAt || null,
-    },
   };
 };
 
@@ -167,7 +163,7 @@ const holderMessage = async (review, key, section) => {
 };
 
 const takeLease = handle('Taking section', async (req, res) => {
-  const section = sectionOf(req);
+  const section = await editableOf(req);
   const review = await reviewFor(req);
   const now = new Date();
   const path = `leases.${section.key}`;
@@ -195,7 +191,7 @@ const dropLease = handle('Leaving section', async (req, res) => {
 
 const saveSection = handle('Saving section', async (req, res) => {
   const body = parse(sectionSave, req.body);
-  const section = sectionOf(req);
+  const section = await editableOf(req);
   const review = await reviewFor(req);
   const now = new Date();
   const lease = `leases.${section.key}`;
@@ -221,41 +217,4 @@ const saveSection = handle('Saving section', async (req, res) => {
   return send(res, 409, current, req, { message });
 });
 
-const knownColumn = (season, column) => {
-  if (!columnsOf(season).some((c) => c.key === column)) throw httpError(400, 'Unknown board column.');
-  return column;
-};
-
-const votePlacement = handle('Saving placement', async (req, res) => {
-  const { column } = parse(placementSchema, req.body);
-  const review = await reviewFor(req);
-  const path = `placementVotes.${req.user.id}`;
-  const update = column === null ? { $unset: { [path]: 1 } } : { $set: { [path]: knownColumn(req.season, column) } };
-  const saved = await RushBidcomReview.findByIdAndUpdate(review._id, { ...update, $inc: { rev: 1 } }, { new: true }).lean();
-  return send(res, 200, saved, req);
-});
-
-const confirmPlacement = handle('Confirming placement', async (req, res) => {
-  const column = knownColumn(req.season, parse(confirmSchema, req.body).column);
-  const review = await reviewFor(req);
-  const locked = await voteLock(req.season._id, review.rusheeId);
-  if (locked) throw httpError(409, locked);
-  const now = new Date();
-  const rank = rankBetween(await lastRank(req.season, column), null);
-  await Rushee.updateOne(
-    { _id: review.rusheeId, seasonId: req.season._id },
-    {
-      $set: { 'sort.column': column, 'sort.rank': rank, 'sort.updatedBy': me(req), 'sort.updatedAt': now, 'sort.movedBy': me(req), 'sort.movedAt': now },
-      $inc: { 'sort.version': 1 },
-    }
-  );
-  await bumpBoard(req.season._id);
-  const saved = await RushBidcomReview.findByIdAndUpdate(
-    review._id,
-    { $set: { placedColumn: column, placedBy: me(req), placedAt: now }, $inc: { rev: 1 } },
-    { new: true }
-  ).lean();
-  return send(res, 200, saved, req);
-});
-
-module.exports = { getReview, takeLease, dropLease, saveSection, votePlacement, confirmPlacement, reviewForRushee, reviewByCode, presentReview, LEASE_MS };
+module.exports = { getReview, takeLease, dropLease, saveSection, reviewForRushee, reviewByCode, presentReview, LEASE_MS };

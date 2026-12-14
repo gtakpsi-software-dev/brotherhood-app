@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 
-const KINDS = ['move', 'pisInvite', 'closedInvite', 'custom'];
+const KINDS = ['move', 'pisInvite', 'closedInvite'];
 
 const choiceSchema = new mongoose.Schema({ key: { type: String, required: true }, label: { type: String, required: true } }, { _id: false });
 

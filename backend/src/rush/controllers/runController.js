@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const mongoose = require('mongoose');
 const { User } = require('../../models');
 const { handle } = require('../../controllers/alumniEditController');
@@ -15,14 +16,12 @@ const { COLUMNS, QUEUE, BID_COLUMNS, MIDTERM, votingOf, tally, bidMotion, inClou
 const { bumpVote, promote, presentBallot, presentFloor } = require('../voteState');
 
 const DUPLICATE_KEY = 11000;
-const DRAIN_TRIES = 60;
-const DRAIN_WAIT_MS = 50;
 const LOG_MAX = 200;
+const UNDO_MS = 15000;
 const BUSY = 'Finish the current vote first.';
 const REVEALED = 'The reveal has started, so bid motions are over.';
 const TIMER_REFUSED = { start: 'The timer has already started.', pause: "The timer isn't running.", resume: "The timer isn't paused.", set: 'Pause the timer before typing a time.' };
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const userIdOf = (req) => new mongoose.Types.ObjectId(req.user.id);
 
 const columnOf = (rushee) => rushee.sort?.column || null;
@@ -53,15 +52,19 @@ const loadRushee = async (season, rusheeId) => {
 
 const respond = async (res, cache, seasonId, status = 200, extra = {}) => {
   cache.forget(seasonId);
-  const state = await cache.get(seasonId);
-  res.status(status).json({ error: false, data: { ...state, now: new Date(), canRun: true, ...extra } });
+  const view = await cache.get(await RushSeason.findById(seasonId).lean());
+  res.status(status).json({ error: false, data: { ...view.state, now: new Date(), canRun: true, ...extra } });
 };
+
+const logEntry = (type, rushee, userId, extra = {}) => ({
+  $push: { voteLog: { $each: [{ type, rusheeId: rushee._id, column: columnOf(rushee), by: userId, at: new Date(), ...extra }], $slice: -LOG_MAX } },
+});
 
 const subjectFor = async (season, body) => {
   if (body.kind === 'bid') {
     const { rushee, registration } = await loadRushee(season, body.rusheeId);
     if (![...BID_COLUMNS, COLUMNS.VOTED].includes(columnOf(rushee))) throw httpError(409, 'Bid motions are for rushees in Mid cloud, Out cloud or already voted on.');
-    return { subject: { type: 'rushee', rusheeId: rushee._id }, ...bidMotion(registration) };
+    return { subject: { type: 'rushee', rusheeId: rushee._id, column: columnOf(rushee) }, ...bidMotion(registration) };
   }
   if (body.kind === 'inCloud') {
     const inCloud = await Rushee.find({ seasonId: season._id, 'sort.column': COLUMNS.IN }).sort({ rushNumber: 1, _id: 1 }).select('_id').lean();
@@ -104,24 +107,30 @@ const minutesFor = (body, voting) => {
   return body.discussionMinutes;
 };
 
-const drain = async (ballotId) => {
-  for (let i = 0; i < DRAIN_TRIES; i += 1) {
-    const ballot = await RushBallot.findById(ballotId).select('pending').lean();
-    if (!ballot || (ballot.pending || 0) <= 0) return;
-    await sleep(DRAIN_WAIT_MS);
+const shuffled = (items) => {
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = crypto.randomInt(i + 1);
+    [out[i], out[j]] = [out[j], out[i]];
   }
+  return out;
 };
 
-const counted = async (ballot) => {
-  const rows = await RushVote.aggregate([{ $match: { ballotId: ballot._id } }, { $group: { _id: '$choice', n: { $sum: 1 } } }]);
-  return tally(Object.fromEntries(rows.map((r) => [r._id, r.n])), ballot.threshold);
+const linkedVotes = async (ballot) => {
+  const rows = await RushVote.find({ ballotId: ballot._id, voterId: { $exists: true } }).select('voterId choice').lean();
+  return Object.fromEntries(rows.map((r) => [String(r.voterId), r.choice]));
 };
 
 const seal = async (season, ballot, userId) => {
-  await drain(ballot._id);
-  const result = await counted(ballot);
-  await RushBallot.updateOne({ _id: ballot._id }, { $set: { result } });
-  await RushVote.updateMany({ ballotId: ballot._id }, { $unset: { voterId: 1, at: 1 } });
+  const linked = await linkedVotes(ballot);
+  const choices = Object.values({ ...linked, ...(ballot.votes || {}) });
+  const counts = choices.reduce((all, choice) => ({ ...all, [choice]: (all[choice] || 0) + 1 }), {});
+  const result = tally(counts, ballot.threshold);
+  const saved = await RushBallot.updateOne({ _id: ballot._id, result: null }, { $set: { result }, $unset: { votes: 1 } });
+  if (saved.modifiedCount) {
+    if (Object.keys(linked).length) await RushVote.deleteMany({ ballotId: ballot._id });
+    if (choices.length) await RushVote.insertMany(shuffled(choices).map((choice) => ({ ballotId: ballot._id, choice })));
+  }
   if (ballot.kind === 'bid') await moveTo(season, ballot.subject.rusheeId, COLUMNS.VOTED, userId);
   await RushSeason.updateOne({ _id: season._id, currentBallotId: ballot._id }, { $set: { currentBallotId: null } });
   await bumpVote(season._id, { $set: { lastBallotId: ballot._id, ...(ballot.kind === 'bid' && { floorRusheeId: null }) } });
@@ -149,7 +158,9 @@ const createRunHandlers = (cache) => {
         log: log.map((l) => ({
           type: l.type,
           at: l.at,
+          undone: Boolean(l.undoneAt),
           by: names.get(String(l.by)) || 'A brother',
+          rusheeId: l.rusheeId ? String(l.rusheeId) : null,
           rushee: byId.has(String(l.rusheeId)) ? `${byId.get(String(l.rusheeId)).firstName} ${byId.get(String(l.rusheeId)).lastName}` : null,
         })),
       },
@@ -165,7 +176,7 @@ const createRunHandlers = (cache) => {
     if (![...QUEUE, COLUMNS.VOTED].includes(columnOf(found.rushee))) throw httpError(409, 'Only rushees in the In, Mid or Out cloud, or already voted on, can go on the floor.');
     const saved = await RushSeason.findOneAndUpdate(
       { _id: season._id, currentBallotId: null },
-      { $set: { floorRusheeId: found.rushee._id, lastBallotId: null }, $inc: { voteVersion: 1 } },
+      { $set: { floorRusheeId: found.rushee._id, lastBallotId: null, midCall: null }, $inc: { voteVersion: 1 } },
       { new: true }
     ).lean();
     if (!saved) throw httpError(409, BUSY);
@@ -182,10 +193,15 @@ const createRunHandlers = (cache) => {
     await moveTo(season, rushee._id, COLUMNS.MID, userId);
     const onFloor = String(season.floorRusheeId) === String(rushee._id);
     await bumpVote(season._id, {
-      ...(onFloor && { $set: { floorRusheeId: null } }),
-      $push: { voteLog: { $each: [{ type: 'mid', rusheeId: rushee._id, by: userId, at: new Date() }], $slice: -LOG_MAX } },
+      $set: { midCall: null, ...(onFloor && { floorRusheeId: null }) },
+      ...logEntry('mid', rushee, userId, { prevRank: rushee.sort?.rank || undefined }),
     });
     await respond(res, cache, season._id);
+  });
+
+  const dismissMid = handle('Dismissing the mid call', async (req, res) => {
+    await bumpVote(req.season._id, { $set: { midCall: null } });
+    await respond(res, cache, req.season._id);
   });
 
   const skip = handle('Skipping', async (req, res) => {
@@ -195,13 +211,49 @@ const createRunHandlers = (cache) => {
       const removed = await RushBallot.findOneAndDelete({ _id: fresh.currentBallotId, status: 'discussion' }).lean();
       if (!removed) throw httpError(409, 'Voting is open. Close the vote first.');
     }
+    const floor = fresh.floorRusheeId ? await Rushee.findOne({ _id: fresh.floorRusheeId, seasonId: season._id }).select('sort.column').lean() : null;
     const saved = await bumpVote(season._id, {
-      $set: { floorRusheeId: null, lastBallotId: null, currentBallotId: null },
-      ...(fresh.floorRusheeId && {
-        $push: { voteLog: { $each: [{ type: 'skip', rusheeId: fresh.floorRusheeId, by: userIdOf(req), at: new Date() }], $slice: -LOG_MAX } },
-      }),
+      $set: { floorRusheeId: null, lastBallotId: null, currentBallotId: null, midCall: null },
+      ...(floor && logEntry('skip', floor, userIdOf(req))),
     });
     if (!saved) throw httpError(404, 'Season not found.');
+    await respond(res, cache, season._id);
+  });
+
+  const undo = handle('Undoing', async (req, res) => {
+    const { rusheeId } = parse(rusheeSchema, req.body);
+    const season = await RushSeason.findById(req.season._id).lean();
+    if (season.revealStartedAt) throw httpError(409, REVEALED);
+    const log = season.voteLog || [];
+    const index = log.length - 1;
+    const entry = log[index];
+    const undoable = entry && !entry.undoneAt && ['mid', 'skip'].includes(entry.type) && String(entry.rusheeId) === rusheeId;
+    if (!undoable || Date.now() - new Date(entry.at).getTime() > UNDO_MS) throw httpError(409, 'Too late to undo that.');
+    if (season.currentBallotId) throw httpError(409, BUSY);
+    const { rushee } = await loadRushee(season, rusheeId);
+    if (entry.type === 'mid') {
+      if (columnOf(rushee) !== COLUMNS.MID) throw httpError(409, "They were moved again, so this can't be undone.");
+      requireColumn(season, COLUMNS.IN);
+    }
+    const claimed = await RushSeason.findOneAndUpdate(
+      { _id: season._id, currentBallotId: null, [`voteLog.${index}.at`]: entry.at, [`voteLog.${index}.undoneAt`]: null },
+      { $set: { [`voteLog.${index}.undoneAt`]: new Date(), floorRusheeId: rushee._id, lastBallotId: null, midCall: null }, $inc: { voteVersion: 1 } },
+      { new: true }
+    ).lean();
+    if (!claimed) throw httpError(409, 'The vote just changed. Try again.');
+    if (entry.type === 'mid') {
+      const now = new Date();
+      const rank = entry.prevRank || rankBetween(await lastRank(season, COLUMNS.IN), null);
+      const userId = userIdOf(req);
+      await Rushee.updateOne(
+        { _id: rushee._id, seasonId: season._id, 'sort.column': COLUMNS.MID },
+        {
+          $set: { 'sort.column': COLUMNS.IN, 'sort.rank': rank, 'sort.movedBy': userId, 'sort.movedAt': now, 'sort.updatedBy': userId, 'sort.updatedAt': now },
+          $inc: { 'sort.version': 1 },
+        }
+      );
+      await bumpBoard(season._id);
+    }
     await respond(res, cache, season._id);
   });
 
@@ -304,7 +356,7 @@ const createRunHandlers = (cache) => {
     await respond(res, cache, season._id, 200, { closed: await presentBallot(season, sealed) });
   });
 
-  return { queue, setFloor, mid, skip, createBallot, openBallot, closeBallot, timer, headcount };
+  return { queue, setFloor, mid, dismissMid, skip, undo, createBallot, openBallot, closeBallot, timer, headcount };
 };
 
 module.exports = { createRunHandlers, moveTo };

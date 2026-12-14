@@ -96,7 +96,7 @@ test('publish writes the exact contract shape to the intake season', async () =>
   assert.deepEqual(doc.nights[0].startsAt, new Date(SETTINGS.nights[0].startsAt));
   assert.equal(doc.nights[0].location, 'Student Center');
   assert.deepEqual(doc.form, defaultForm());
-  assert.deepEqual(doc.pis, { ...SETTINGS.pis, availabilityClosesAt: null });
+  assert.deepEqual(doc.pis, { ...SETTINGS.pis, availabilityClosesAt: null, schedulePublishedAt: null });
 
   const again = await admin.post(`/seasons/${season.id}/publish`);
   assert.equal(again.body.data.publishedVersion, 2);

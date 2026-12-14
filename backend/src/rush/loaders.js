@@ -7,11 +7,17 @@ const { liveSeason, cachedLiveSeason } = require('./liveCache');
 const isId = (id) => mongoose.isObjectIdOrHexString(id);
 const notFound = (res, message) => res.status(404).json({ error: true, message });
 
-const permitted = async (req, res, seasonId, permission) => {
+const PURGED = "This season is closed and its rush data was deleted.";
+
+const permitted = async (req, res, seasonId, check, { purged = false } = {}) => {
   const season = isId(seasonId) ? await RushSeason.findById(seasonId).lean() : null;
   if (!season) return null;
-  if (!canAny(req.user, permission, season)) {
+  if (!check(req.user, season)) {
     forbidden(res);
+    return false;
+  }
+  if (season.purgedAt && !purged) {
+    res.status(409).json({ error: true, message: PURGED });
     return false;
   }
   return season;
@@ -28,21 +34,24 @@ const loader = (label, find) => async (req, res, next) => {
   }
 };
 
-const seasonWith = (permission) =>
+const seasonLoader = (check, options) =>
   loader('Season', async (req, res) => {
-    const season = await permitted(req, res, req.params.id, permission);
+    const season = await permitted(req, res, req.params.id, check, options);
     if (season) req.season = season;
     return season;
   });
 
+const seasonWith = (permission) => seasonLoader((user, season) => canAny(user, permission, season));
+
 const withSeason = seasonWith('rush.manage');
-const withSeasonStaff = seasonWith(ADMIN_ONLY);
+const withSeasonStaff = seasonLoader((user, season) => canAny(user, ADMIN_ONLY, season), { purged: true });
+const withClosingSeason = seasonLoader((user) => user.role === 'admin', { purged: true });
 
 const withSlot = loader('Slot', async (req, res) => {
   if (!isId(req.params.slotId)) return null;
   const slot = await intake().Slot.findById(req.params.slotId).lean();
   if (!slot) return null;
-  const season = await permitted(req, res, slot.seasonId, 'rush.pis.manage');
+  const season = await permitted(req, res, slot.seasonId, (user, s) => can(user, 'rush.pis.manage', s));
   if (season) Object.assign(req, { slot, season });
   return season;
 });
@@ -51,7 +60,7 @@ const withRegistration = loader('Registration', async (req, res) => {
   if (!isId(req.params.id)) return null;
   const registration = await intake().Registration.findById(req.params.id).lean();
   if (!registration) return null;
-  const season = await permitted(req, res, registration.seasonId, 'rush.pii');
+  const season = await permitted(req, res, registration.seasonId, (user, s) => can(user, 'rush.pii', s));
   if (season) Object.assign(req, { registration, season });
   return season;
 });
@@ -88,4 +97,4 @@ const withLive = (permission) => live(permission, liveSeason);
 
 const withLiveCached = (permission) => live(permission, cachedLiveSeason);
 
-module.exports = { seasonWith, withSeason, withSlot, withRegistration, withLive, withLiveCached, liveSeason, isId, withSeasonStaff };
+module.exports = { seasonWith, withSeason, withClosingSeason, withSlot, withRegistration, withLive, withLiveCached, liveSeason, isId, withSeasonStaff };

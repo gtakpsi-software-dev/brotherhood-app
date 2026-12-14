@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { ArrowUturnLeftIcon } from "@heroicons/react/24/outline";
 import { CheckCircleIcon } from "@heroicons/react/24/solid";
 import Countdown from "./Countdown";
 import AttendanceBadges from "./FloorBadges";
@@ -10,6 +11,44 @@ import { COLUMN_LABEL, clock, everyoneVoted, factsLine, thresholdText, votesLabe
 import Button from "@/components/ui/Button";
 
 const big = "w-full min-h-14 text-base!";
+const UNDO_MS = 10000;
+
+function MidCalls({ count, busy, act, rusheeId }) {
+  return (
+    <div className="rounded-[22px] border-2 border-gold bg-gold-soft px-4 py-4" role="status" aria-live="polite">
+      <p className="font-display text-xl uppercase tracking-[0.1em] text-navy-deep">Mid called ({count})</p>
+      <p className="mt-1 text-sm text-ink-soft">{count === 1 ? "A brother" : `${count} brothers`} tapped Mid on their phone. You don&apos;t see who.</p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <Button disabled={busy} onClick={() => act("mid", rusheeId)}>Confirm</Button>
+        <Button variant="outline" disabled={busy} onClick={() => act("dismiss")}>Dismiss</Button>
+      </div>
+    </div>
+  );
+}
+
+function UndoBar({ undo, skew, name, busy, act }) {
+  const [now, setNow] = useState(() => Date.now());
+  const left = UNDO_MS - (now + skew - new Date(undo.at).getTime());
+
+  useEffect(() => {
+    if (left <= 0) return undefined;
+    const tick = setTimeout(() => setNow(Date.now()), Math.min(left, 1000));
+    return () => clearTimeout(tick);
+  }, [left]);
+
+  if (left <= 0) return null;
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-[18px] bg-mist px-4 py-2">
+      <p className="min-w-0 text-sm text-ink-soft">
+        {undo.type === "mid" ? "Moved to Mid" : "Skipped"}: <span className="font-semibold text-ink">{name || "rushee"}</span>
+      </p>
+      <Button size="sm" variant="outline" disabled={busy} onClick={() => act("undo", undo.rusheeId)}>
+        <ArrowUturnLeftIcon className="h-4 w-4" aria-hidden />
+        Undo {Math.ceil(left / 1000)}s
+      </Button>
+    </div>
+  );
+}
 
 function Current({ rushee, scores, attendance }) {
   return (
@@ -117,8 +156,8 @@ function BallotControls({ ballot, headcount, skew, busy, act }) {
   );
 }
 
-export default function RunFloor({ state, skew, busy, next, act }) {
-  const { floor, scores, attendance, ballot, lastClosed, settings, headcount } = state;
+export default function RunFloor({ state, skew, busy, next, act, nameOf }) {
+  const { floor, scores, attendance, ballot, lastClosed, settings, headcount, undo } = state;
   const rules = `Bids pass at ${thresholdText(settings.bidThreshold)} · ${settings.discussionMinutes} min discussion timer`;
 
   let body;
@@ -137,7 +176,10 @@ export default function RunFloor({ state, skew, busy, next, act }) {
         <Current rushee={floor} scores={scores} attendance={attendance} />
         {inCloud ? (
           <>
-            <p className="text-sm text-muted">If a brother says &ldquo;mid&rdquo;, move them now. No vote.</p>
+            {state.midCalls > 0 && <MidCalls count={state.midCalls} busy={busy} act={act} rusheeId={floor.id} />}
+            <p className="text-sm text-muted">
+              If a brother says &ldquo;mid&rdquo;, move them now. No vote.{settings.anonymousMid ? " Brothers can also tap Mid on their phones." : ""}
+            </p>
             <Button className={big} disabled={busy} onClick={() => act("mid", floor.id)}>Mid</Button>
           </>
         ) : (
@@ -149,7 +191,7 @@ export default function RunFloor({ state, skew, busy, next, act }) {
             <Button className={big} disabled={busy} onClick={() => act("bid", floor.id)}>Motion seconded: extend a bid</Button>
           </>
         )}
-        <Button className={big} variant="outline" disabled={busy} onClick={() => act("skip")}>No motion, next</Button>
+        <Button className={big} variant="outline" disabled={busy} onClick={() => act("skip")}>{inCloud ? "No mid, next" : "No motion, next"}</Button>
       </>
     );
   } else {
@@ -175,6 +217,7 @@ export default function RunFloor({ state, skew, busy, next, act }) {
   return (
     <section className="space-y-4 rounded-[30px] border border-line bg-paper p-5">
       {body}
+      {undo && !ballot && <UndoBar key={`${undo.type}:${undo.at}`} undo={undo} skew={skew} name={nameOf(undo.rusheeId)} busy={busy} act={act} />}
       <p className="border-t border-line pt-3 text-xs text-muted">{rules}</p>
     </section>
   );

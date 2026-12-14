@@ -4,7 +4,7 @@ Shared by three codebases: `rush-public/` (rushee API), `rush-web/` (rushee site
 
 ## Intake database
 
-Database name from `RUSH_DB_NAME`, default `rush_public`. rush-public reads and writes all of it. brothers-api reaches it with `mongoose.connection.useDb(RUSH_DB_NAME, { useCache: true })`, writes `season` and `pisslots`, reads `registrations` and photos, writes only `registrations.pisAssigned`, `registrations.pisReopenedAt` and `registrations.invites`, and deletes everything at season close.
+Database name from `RUSH_DB_NAME`, default `rush_public`. rush-public reads and writes all of it. brothers-api reaches it with `mongoose.connection.useDb(RUSH_DB_NAME, { useCache: true })`, writes `season` and `pisslots`, reads `registrations` and photos, writes only `registrations.pisAssigned`, `registrations.pisReopenedAt` and `registrations.invites`, and deletes everything at season close (see Season close below).
 
 ### `season` (single document, `_id: 'current'`; absent = no rush open)
 
@@ -24,12 +24,13 @@ Database name from `RUSH_DB_NAME`, default `rush_public`. rush-public reads and 
     pronouns: [String],
     exposure: [String]
   },
-  pis: {                         // never served by GET /v1/season; PIS invitees get it in invites.pis
+  pis: {                         // GET /v1/season serves all of it except schedulePublishedAt
     intro: String,
     locationText: String,
     rescheduleCutoffHours: Number,   // slots starting sooner than this can't be added to availability
     flexWindowMinutes: Number,       // 30
-    availabilityClosesAt: Date | null  // after this rushees can't change availability; null = until assigned
+    availabilityClosesAt: Date | null,  // after this rushees can't change availability; null = until the schedule is published
+    schedulePublishedAt: Date | null    // set by brothers-api when a PIS manager publishes the schedule; locks availability for everyone not reopened
   },
   contactEmail: String,
   version: Number,               // bumped on every publish
@@ -86,6 +87,12 @@ GridFS bucket `rushphotos`. JPEG, PNG or WebP by magic bytes, at most 400 KB (th
 
 `emailcodes` `{ email, codeHash, expiresAt, attempts, lastSentAt }` (TTL on expiresAt) and `ratecounters` `{ key, count, expiresAt }` (TTL).
 
+### Season close
+
+brothers-api's `POST /api/rush/seasons/:id/close/purge` deletes, in batches: `registrations` and `pisslots` where `seasonId` is the closed season, `season` only when `seasonId` matches, and the `rushphotos` files and chunks those registrations reference. When no other season is live or holds `season`, it also deletes `emailcodes`, `ratecounters` and every `rushphotos` file no other season's registration references. Before deleting it sets `season.status` to `closed`, so rush-public goes read-only for the duration. A new collection in rush-public must be added to the purge in `backend/src/rush/close.js`; the backend test reads `rush-public/src/models` and fails otherwise.
+
+Before the purge, `POST /api/rush/seasons/:id/close/convert` makes pledge accounts from bids. It reads `registrations` (name, email, phone, major) and treats the registration `email` as the GT address: the pledge's login is the personal email the admin enters, and the registration email is stored as `directory.gtEmail`. The backend refuses `gatech.edu` (and its subdomains) as a personal email, plus any domain in its own `RUSH_EMAIL_DOMAINS`, so set that on brothers-api to match rush-public if the rushee domain list ever grows.
+
 ## rush-public HTTP API
 
 Base path `/v1`. JSON. Errors are `{ error: true, message }` with a human sentence safe to show rushees. Auth is `Authorization: Bearer <jwt>`: HS256, secret `RUSH_JWT_SECRET`, `aud: 'rush'`, `iss: 'rush-public'`, `sub: <email>`, 14-day expiry. Bodies are zod `.strict()`; unknown fields are 400.
@@ -93,7 +100,7 @@ Base path `/v1`. JSON. Errors are `{ error: true, message }` with a human senten
 | Method and path | Auth | Request | Response |
 |---|---|---|---|
 | `GET /health` | none | | `ok` |
-| `GET /v1/season` | none | | `{ season: <season minus seasonId and pis> or null, emailDomains: [String], now }`; `nights` holds only kinds `open` and `event` |
+| `GET /v1/season` | none | | `{ season: <season minus seasonId> or null, emailDomains: [String], now }`; `nights` holds only kinds `open` and `event`; `pis` is `{ intro, locationText, rescheduleCutoffHours, flexWindowMinutes, availabilityClosesAt }` (no `schedulePublishedAt`) |
 | `POST /v1/auth/code` | none | `{ email }` | 400 if the address isn't on an allowed domain (production: `gatech.edu`); otherwise `202 { ok: true }` whether or not anything was sent |
 | `POST /v1/auth/verify` | none | `{ email, code }` | `{ token, registered: Boolean }` |
 | `GET /v1/me` | rushee | | `{ email, registration: <registration view> or null }` |
@@ -101,26 +108,25 @@ Base path `/v1`. JSON. Errors are `{ error: true, message }` with a human senten
 | `PATCH /v1/me` | rushee | any subset of profile fields | `{ registration }`; 403 after `registrationClosesAt` or when status is closed |
 | `PUT /v1/me/photo` | rushee | multipart field `photo` | `{ registration }` |
 | `GET /v1/me/photo` | rushee | | image bytes, `Cache-Control: private, no-store` |
-| `GET /v1/pis/slots` | rushee with a PIS invite | | `{ slots: [{ id, startsAt, endsAt, available, fallback }] }` (no counts; `available` = not closed and starts after now + cutoff); 403 without a PIS invite |
-| `PUT /v1/me/pis/availability` | rushee, registered, PIS invite | `{ slotIds: [String], flexWindow }` | `{ registration }`; 400 if a slot is unknown, from another season, closed or inside the cutoff; 403 without a PIS invite or when availability is locked |
+| `GET /v1/pis/slots` | rushee, registered | | `{ slots: [{ id, startsAt, endsAt, available, fallback }] }` (no counts; `available` = not closed and starts after now + cutoff); 404 if not registered |
+| `PUT /v1/me/pis/availability` | rushee, registered | `{ slotIds: [String], flexWindow }` | `{ registration }`; 400 if a slot is unknown, from another season, closed or inside the cutoff; 403 when availability is locked; 404 if not registered |
 | `DELETE /v1/me` | rushee | | `{ ok: true }` (registration, photo and availability erased) |
 
 Profile fields: `firstName, lastName, pronouns, phone, housing, major, classYear, exposure`.
 
 Registration view (what `/me` returns): every registration field except `_id`, `seasonId`, `photo.fileId`, `pisReopenedAt`; plus `hasPhoto: Boolean` and `pisEditable: Boolean`. `pis.availability` is a list of slot id strings. `checkinToken` is included so the site can draw the QR.
 
-Without a PIS invite, `pis` and `pisAssigned` are null and `pisEditable` is false, whatever is stored. The `invites` key is present only when at least one invite is published, so an uninvited rushee's view looks the same as everyone's did before invites went out:
+Every registered rushee picks PIS availability, so `pis` is always the stored value. PIS interviews stay invite only: without a PIS invite `pisAssigned` is null whatever is stored, and the view never says whether a PIS invite exists. The `invites` key is present only when a closed night invite is published, so an uninvited rushee's view looks the same as an invitee's until a time is published:
 ```
 invites: {
-  pis: { publishedAt, intro, locationText, rescheduleCutoffHours, flexWindowMinutes, availabilityClosesAt },   // only with a PIS invite; settings come from season.pis
-  closedNight: { publishedAt, name, startsAt, endsAt, location, details }                                     // only with a closed night invite
+  closedNight: { publishedAt, name, startsAt, endsAt, location, details }   // only with a closed night invite
 }
 ```
 
 Availability rules:
 - `slotIds` holds 0 to 100 ids and `flexWindow` is required; an empty list clears availability (`pis` becomes null). Every id must be a slot of the current season that is not closed and starts after now + `rescheduleCutoffHours`. `fallback` slots are allowed.
-- `pisEditable` is true when the season is open, the rushee has a PIS invite, and either a PIS manager reopened the rushee (`pisReopenedAt` set and no `pisAssigned`), or the rushee has no `pisAssigned` and `availabilityClosesAt` is null or still ahead. Otherwise `PUT /v1/me/pis/availability` is 403. The write is conditional on the PIS invite still existing and `pisAssigned` and `pisReopenedAt` being unchanged since the read; if a publish or reopen lands in between it is 409.
-- `pisAssigned` is the time the PIS manager published. Reopening clears it; the next publish sets it again, which locks availability.
+- `pisEditable` is true when the season is open, the rushee has no `pisAssigned`, and either a PIS manager reopened the rushee (`pisReopenedAt` set), or `season.pis.schedulePublishedAt` is null and `availabilityClosesAt` is null or still ahead. Otherwise `PUT /v1/me/pis/availability` is 403. The write is conditional on `pisAssigned` and `pisReopenedAt` being unchanged since the read; if a publish or reopen lands in between it is 409.
+- Publishing the PIS schedule sets `season.pis.schedulePublishedAt` and writes `pisAssigned` only for PIS invitees with an interview. From then on availability is locked for everyone; non-invitees' picks are kept but never used. Reopening clears `pisAssigned` and sets `pisReopenedAt`, which unlocks that rushee until the next publish sets `pisAssigned` again.
 
 Rules:
 - Email codes: 6 digits from `crypto.randomInt`, stored as HMAC-SHA256 with `RUSH_CODE_KEY`, valid 10 minutes, 5 wrong tries burns the code, 60 s resend cooldown, 5 per hour per email, daily global cap `RUSH_MAIL_DAILY_CAP` (default 400). Optional `RUSH_EMAIL_DOMAINS` (comma list) restricts addresses; empty allows any.

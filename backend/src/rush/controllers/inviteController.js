@@ -38,22 +38,19 @@ const touchReviews = (season, rusheeIds) =>
 const buildList = async (req, season) => {
   const reveal = revealFor(req);
   const rows = await loadBoard(season);
-  const [published, reviews] = await Promise.all([
-    publishedFor(season),
-    RushBidcomReview.find({ seasonId: season._id }).select('rusheeId placedColumn').lean(),
-  ]);
+  const published = await publishedFor(season);
   const names = await namesFor(markers(rows.map((r) => r.rushee)));
-  const placed = new Map(reviews.map((r) => [String(r.rusheeId), r.placedColumn || null]));
   const rushees = rows.map(({ rushee, registration }) => ({
     ...presentBlind(season, rushee, registration, { reveal }),
     column: columnOf(season, rushee),
-    placedColumn: placed.get(String(rushee._id)) || null,
     invites: presentInvites(season, rushee, published.get(String(registration._id)), names),
   }));
   const out = outColumn(season);
   const stage = (key) => ({
     publishedAt: season.invitesPublishedAt?.[key] || null,
     invited: rushees.filter((r) => r.invites[key].invited).length,
+    notInvited: rushees.filter((r) => r.invites[key].marked && !r.invites[key].invited).length,
+    undecided: rushees.filter((r) => !r.invites[key].marked).length,
     published: rushees.filter((r) => r.invites[key].published).length,
     pending: rushees.filter((r) => r.invites[key].pending).length,
   });
@@ -64,6 +61,7 @@ const buildList = async (req, season) => {
     revealed: reveal,
     canReveal: req.permissions.has('rush.bidcom.manage'),
     canPublish: req.permissions.has('rush.bidcom.manage'),
+    canCopyEmails: req.permissions.has('rush.pii'),
     rushees,
   };
 };
@@ -151,4 +149,16 @@ const publish = handle('Publishing invites', async (req, res) => {
   res.status(200).json({ error: false, data: { updated: ops.length, list: await buildList(req, saved) } });
 });
 
-module.exports = { list, mark, fill, publish };
+const emails = handle('Loading invitee emails', async (req, res) => {
+  const stage = stageOf(req);
+  const registrations = await intake()
+    .Registration.find({ seasonId: String(req.season._id), [`invites.${stage}`]: { $exists: true } })
+    .select('email')
+    .lean();
+  const list = [...new Set(registrations.map((r) => String(r.email || '').trim().toLowerCase()).filter(Boolean))].sort();
+  await audit(req.season, req, 'invite.emails', { stage, count: list.length });
+  res.set('Cache-Control', 'no-store');
+  res.status(200).json({ error: false, data: { stage, count: list.length, emails: list } });
+});
+
+module.exports = { list, mark, fill, publish, emails };

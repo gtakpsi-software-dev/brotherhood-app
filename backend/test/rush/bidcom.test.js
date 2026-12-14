@@ -48,7 +48,7 @@ const routes = () => [
   (c) => c.get('/bidcom/rushees'),
   (c) => c.get(`/bidcom/rushees/${code}`),
   (c) => c.get(`/bidcom/reviews/${code}`),
-  (c) => c.put(`/bidcom/reviews/${code}/placement`, { column: 'IN_CLOUD' }),
+  (c) => c.get('/bidcom/invites'),
   (c) => c.get('/sorting'),
   async (c) => c.patch(`/sorting/${code}`, { tags: [], version: (await c.get('/sorting')).body.data?.cards?.[0]?.version ?? 0 }),
 ];
@@ -194,4 +194,17 @@ test('copying a season keeps bid committee settings but not the committee or rel
   assert.deepEqual(copy.bidcomSections, custom.bidcomSections);
   assert.deepEqual(copy.sorting, custom.sorting);
   assert.ok(copy.nights.every((n) => n.releasedToBidcomAt === null));
+});
+
+test('placement voting is gone: its routes 404 and reviews carry no placement', async () => {
+  for (const client of [member, admin]) {
+    assert.equal((await client.put(`/bidcom/reviews/${code}/placement`, { column: 'IN_CLOUD' })).status, 404);
+    assert.equal((await client.post(`/bidcom/reviews/${code}/placement/confirm`, { column: 'IN_CLOUD' })).status, 404);
+  }
+  const review = (await member.get(`/bidcom/reviews/${code}`)).body.data;
+  assert.equal('placement' in review, false);
+  const list = (await member.get('/bidcom/rushees')).body.data;
+  assert.equal(list.rushees[0].status, 'none');
+  assert.equal(list.stage.key, 'open');
+  assert.equal('canConfirm' in (await admin.get(`/bidcom/rushees/${code}`)).body.data, false);
 });

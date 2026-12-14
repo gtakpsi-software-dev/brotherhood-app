@@ -10,5 +10,6 @@ export const inviteStatus = (mark) => {
   if (mark.invited && mark.published) return { label: "Invited · update not published", className: "border-gold/50 bg-gold-soft text-gold-deep" };
   if (mark.invited) return { label: "Invited · not published", className: "border-gold/50 bg-gold-soft text-gold-deep" };
   if (mark.published) return { label: "Removed · not published", className: "border-danger/30 bg-danger/10 text-danger" };
+  if (mark.marked === false) return { label: "Undecided", className: "border-line bg-paper text-muted" };
   return { label: "Not invited", className: "border-line bg-mist text-muted" };
 };

@@ -43,6 +43,7 @@ const loadConfig = (env = process.env) => {
     gmailUser: env.GMAIL_USER || '',
     gmailPassword: env.GMAIL_APP_PASSWORD || '',
     mailFrom: env.MAIL_FROM || 'AKPsi Georgia Tech',
+    mailOnlyTo: list(env.MAIL_ONLY_TO).map((address) => address.toLowerCase()),
   };
 };
 

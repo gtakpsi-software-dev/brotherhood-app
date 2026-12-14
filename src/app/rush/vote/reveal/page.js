@@ -40,7 +40,7 @@ function OnScreen({ shown }) {
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold ${shown ? "bg-gold-soft text-gold-deep" : "bg-mist text-muted"}`}>
       <EyeIcon className="h-3.5 w-3.5" aria-hidden />
-      {shown ? "Showing on the projector" : "Hidden on the projector"}
+      {shown ? "Result showing on the projector" : "Result hidden on the projector"}
     </span>
   );
 }
