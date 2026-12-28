@@ -1,7 +1,7 @@
 "use client";
 
 import Notice from "@/components/ui/Notice";
-import InviteMark, { InviteChip } from "./InviteMark";
+import InviteMark, { InviteChip, InviteRead } from "./InviteMark";
 import SummarySection from "./SummarySection";
 import { timeIn } from "./rushFormat";
 
@@ -13,13 +13,35 @@ const dayOf = (date) => new Date(`${date}T12:00:00`).toLocaleDateString("en-US",
 const filled = (sections, stage) => sections.filter((s) => s.stage === stage && !s.invite && s.value.trim()).length;
 const written = (sections, stage) => sections.filter((s) => s.stage === stage && !s.invite).length;
 
-function InviteSection({ code, section, invites, onInvites }) {
+function InviteSection({ code, section, invites, canWrite, onInvites }) {
   const mark = invites?.[section.invite];
   if (!mark) return null;
   return (
     <div className="space-y-2 rounded-[20px] border border-gold/40 bg-gold-soft/30 p-3">
       <p className={label}>{section.label}</p>
-      <InviteMark key={`${section.invite}-${mark.reason}`} stage={section.invite} code={code} mark={mark} multiline onSaved={(saved) => onInvites(saved.invites)} />
+      {canWrite ? (
+        <InviteMark key={`${section.invite}-${mark.reason}`} stage={section.invite} code={code} mark={mark} multiline onSaved={(saved) => onInvites(saved.invites)} />
+      ) : (
+        <InviteRead stage={section.invite} mark={mark} />
+      )}
+    </div>
+  );
+}
+
+function ReadSection({ section, now }) {
+  const { holder, updatedBy } = section;
+  const typing = holder && new Date(holder.until).getTime() > now;
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className={label}>{section.label}</p>
+        <span className={`text-right text-xs ${typing ? "text-gold-deep" : "text-muted"}`} aria-live="polite">
+          {typing ? `${holder.name} is typing` : updatedBy && `Last edit by ${updatedBy.name}`}
+        </span>
+      </div>
+      <p className={`whitespace-pre-line rounded-2xl border border-line bg-mist/60 px-4 py-3 text-[0.95rem] leading-relaxed ${section.value ? "text-ink-soft" : "text-muted"}`}>
+        {section.value || "Nothing yet."}
+      </p>
     </div>
   );
 }
@@ -104,7 +126,7 @@ function Earlier({ season, stage, review }) {
   );
 }
 
-export default function StageSummary({ season, code, review, now, error, onReview, onInvites }) {
+export default function StageSummary({ season, code, review, now, error, canWrite, onReview, onInvites }) {
   const stage = review.currentStage;
   const current = review.stages.find((s) => s.key === stage);
   const earlier = review.stages.filter((s) => s.key !== stage);
@@ -115,7 +137,7 @@ export default function StageSummary({ season, code, review, now, error, onRevie
     <section className="space-y-5 rounded-[28px] border border-line bg-paper p-4 sm:p-5">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className={heading}>Shared summary</h2>
-        <span className="text-xs text-muted">Live</span>
+        <span className="text-right text-xs text-muted">{canWrite ? "Live" : "Live · only leads and scribes write"}</span>
       </div>
       {earlier.length > 0 && (
         <div className="space-y-2">
@@ -133,8 +155,9 @@ export default function StageSummary({ season, code, review, now, error, onRevie
       <Notice tone="error">{error}</Notice>
       {sections.length ? (
         sections.map((section) => {
-          if (section.invite) return <InviteSection key={section.key} code={code} section={section} invites={review.invites} onInvites={onInvites} />;
+          if (section.invite) return <InviteSection key={section.key} code={code} section={section} invites={review.invites} canWrite={canWrite} onInvites={onInvites} />;
           if (section.retired) return <Retired key={section.key} section={section} />;
+          if (!canWrite) return <ReadSection key={section.key} section={section} now={now} />;
           return <SummarySection key={section.key} code={code} section={section} now={now} onReview={onReview} />;
         })
       ) : (

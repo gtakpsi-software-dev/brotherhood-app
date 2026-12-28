@@ -13,6 +13,18 @@ export function InviteChip({ stage, mark, short = false }) {
   return <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs ${status.className}`}>{label}</span>;
 }
 
+export function InviteRead({ stage, mark }) {
+  return (
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <InviteChip stage={stage} mark={mark} />
+        {mark.by && <span className="text-xs text-muted">Marked by {mark.by.name}</span>}
+      </div>
+      {mark.reason && <p className="whitespace-pre-line text-sm leading-relaxed text-ink-soft">{mark.reason}</p>}
+    </div>
+  );
+}
+
 export default function InviteMark({ stage, code, mark, onSaved, compact = false, multiline = false }) {
   const [reason, setReason] = useState(mark.reason);
   const grow = useAutoGrow(reason, multiline);

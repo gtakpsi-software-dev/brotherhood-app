@@ -93,14 +93,15 @@ function useReview(code, roomStage) {
 function ReviewPanel({ season, code, room, onRoom }) {
   const { review, now, error, apply, patch } = useReview(code, room?.stage);
   if (!review) return error ? <Notice tone="error">{error}</Notice> : <Spinner />;
+  const canWrite = Boolean(room?.canWrite);
   const invite = review.stageInvite;
   const covered = review.sections.some((s) => s.stage === review.currentStage && s.invite === invite);
   const missing = invite && review.invites?.[invite] && !covered ? [invite] : [];
   return (
     <div className="space-y-4">
       <RoomControls season={season} code={code} room={room} onRoom={onRoom} />
-      <StageSummary season={season} code={code} review={review} now={now} error={error} onReview={apply} onInvites={(invites) => patch({ invites })} />
-      {missing.length > 0 && <InviteCard code={code} invites={review.invites} stages={missing} onSaved={(saved) => patch({ invites: saved.invites })} />}
+      <StageSummary season={season} code={code} review={review} now={now} error={error} canWrite={canWrite} onReview={apply} onInvites={(invites) => patch({ invites })} />
+      {missing.length > 0 && <InviteCard code={code} invites={review.invites} canWrite={canWrite} stages={missing} onSaved={(saved) => patch({ invites: saved.invites })} />}
     </div>
   );
 }

@@ -4,6 +4,7 @@ const { start, stop, reset, makeUser, makeOwner, as, setRushAudience, RushSeason
 const Rushee = require('../../src/rush/models/Rushee');
 const RushAudit = require('../../src/rush/models/RushAudit');
 const { intake } = require('../../src/rush/intake');
+const { nightOf } = require('../../src/rush/meetingNight');
 
 let app;
 
@@ -22,7 +23,7 @@ test('invite publishing follows rush.bidcom.manage, not rush.manage', async () =
   await setRushAudience('everyone');
   const owner = as(app, await makeOwner());
   const [member, chair, runner] = [await makeUser('brother'), await makeUser('brother'), await makeUser('brother')];
-  const season = await RushSeason.create({ name: 'Spring 2027', term: 'Spring', year: 2027, status: 'live', bidCommittee: [member.id, chair.id, runner.id] });
+  const season = await RushSeason.create({ name: 'Spring 2027', term: 'Spring', year: 2027, status: 'live', bidCommittee: [member.id, chair.id, runner.id], bidcomNights: [{ date: nightOf(), stage: 'open', groups: [{ n: 1, leadId: member.id, memberIds: [member.id] }] }] });
   await intake().Registration.collection.insertOne({
     seasonId: String(season._id),
     email: 'sample@example.com',

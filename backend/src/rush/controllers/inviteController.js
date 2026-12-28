@@ -60,6 +60,7 @@ const buildList = async (req, season) => {
     outColumn: out?.key || null,
     revealed: reveal,
     canReveal: req.permissions.has('rush.bidcom.manage'),
+    canMark: req.permissions.has('rush.bidcom.write'),
     canPublish: req.permissions.has('rush.bidcom.manage'),
     canCopyEmails: req.permissions.has('rush.pii'),
     rushees,

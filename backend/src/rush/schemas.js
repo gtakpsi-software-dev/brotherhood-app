@@ -168,6 +168,7 @@ const meetingDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Dates look like 202
 const meetingGroup = z.strictObject({
   room: text(40, 'Room').default(''),
   leadId: objectId.nullable().default(null),
+  scribeId: objectId.nullable().default(null),
   memberIds: z.array(objectId).max(40, 'At most 40 people in a group.').default([]),
   standbyIds: z.array(objectId).max(20, 'At most 20 standby members in a group.').default([]),
 });

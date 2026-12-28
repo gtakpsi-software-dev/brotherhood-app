@@ -65,6 +65,7 @@ test('group setup checks members, leads and standby, and standby get bid committ
   await bad([{ leadId: people.member1.id, memberIds: [people.lead1.id] }], /lead has to be in Bid Comm 1/);
   await bad([{ leadId: people.lead1.id, memberIds: [people.lead1.id] }, { leadId: people.lead1.id, memberIds: [people.lead1.id] }], /both groups/);
   await bad([{ leadId: null, memberIds: [] }], /Add people to Bid Comm 1/);
+  await bad([{ leadId: people.lead1.id, scribeId: people.member1.id, memberIds: [people.lead1.id] }], /scribe has to be in Bid Comm 1/);
 
   const saved = await setup();
   assert.equal(saved.status, 200, saved.body.message);
@@ -265,7 +266,7 @@ test('tonight\'s stage decides which votes a lead can start; custom questions ar
 });
 
 test('the summary shows tonight\'s stage and earlier ones; only tonight\'s sections take edits', async () => {
-  const member = client('member1');
+  const member = client('lead1');
   const code = codes[0];
   const lease = (key) => member.post(`/bidcom/reviews/${code}/lease/${key}`);
   const write = (key, value, rev) => member.put(`/bidcom/reviews/${code}/sections/${key}`, { value, rev });
@@ -312,8 +313,8 @@ test('with no meeting tonight the stage falls back to the date', async () => {
   const seen = (await client('member1').get(`/bidcom/reviews/${codes[0]}`)).body.data;
   assert.equal(seen.currentStage, 'open');
   assert.deepEqual(seen.stages.map((s) => s.key), ['open']);
-  assert.equal((await client('member1').post(`/bidcom/reviews/${codes[0]}/lease/openOther`)).status, 200);
-  assert.equal((await client('member1').post(`/bidcom/reviews/${codes[0]}/lease/pisOther`)).status, 409);
+  assert.equal((await admin.post(`/bidcom/reviews/${codes[0]}/lease/openOther`)).status, 200);
+  assert.equal((await admin.post(`/bidcom/reviews/${codes[0]}/lease/pisOther`)).status, 409);
   assert.deepEqual((await roomOf('member1')).kinds, []);
   await RushSeason.updateOne({ _id: season._id }, { $set: { nights: [{ id: 'closed', name: 'Closed night', kind: 'closed', startsAt: new Date(Date.now() - 60 * 60 * 1000), endsAt: new Date(Date.now() + 60 * 60 * 1000) }] } });
   forgetLive();
@@ -353,10 +354,10 @@ test('older seasons keep their summary text: old sections stay editable and remo
   await admin.delete(`/bidcom/nights/${date}`);
   assert.deepEqual([find('oldNotes').value, find('oldNotes').retired], ['From a removed section.', true]);
 
-  assert.equal((await member.post(`/bidcom/reviews/${codes[0]}/lease/strengths`)).status, 200);
-  assert.equal((await member.put(`/bidcom/reviews/${codes[0]}/sections/strengths`, { value: 'Great listener, asks follow-ups.', rev: 1 })).status, 200);
-  assert.equal((await member.post(`/bidcom/reviews/${codes[0]}/lease/oldNotes`)).status, 404);
-  assert.equal((await member.post(`/bidcom/reviews/${codes[0]}/lease/openPisInvite`)).status, 400);
+  assert.equal((await admin.post(`/bidcom/reviews/${codes[0]}/lease/strengths`)).status, 200);
+  assert.equal((await admin.put(`/bidcom/reviews/${codes[0]}/sections/strengths`, { value: 'Great listener, asks follow-ups.', rev: 1 })).status, 200);
+  assert.equal((await admin.post(`/bidcom/reviews/${codes[0]}/lease/oldNotes`)).status, 404);
+  assert.equal((await admin.post(`/bidcom/reviews/${codes[0]}/lease/openPisInvite`)).status, 400);
 
   const settings = (await admin.get(`/seasons/${season._id}`)).body.data.bidcomSections;
   assert.ok(settings.some((s) => s.key === 'strengths' && s.stage === 'open'));

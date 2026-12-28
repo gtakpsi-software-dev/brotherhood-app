@@ -18,8 +18,17 @@ const groupOf = (meeting, userId) => meeting?.groups?.find((g) => peopleOf(g).so
 
 const leads = (group, userId) => Boolean(group?.leadId) && same(group.leadId, userId);
 
+const latestMeeting = (season) => {
+  const date = nightOf(season);
+  return (season?.bidcomNights || []).filter((n) => n.date <= date).reduce((last, n) => (!last || n.date > last.date ? n : last), null);
+};
+
+const scribes = (group, userId) => Boolean(group?.scribeId) && same(group.scribeId, userId);
+
+const writesNotes = (season, userId) => Boolean(latestMeeting(season)?.groups?.some((g) => leads(g, userId) || scribes(g, userId)));
+
 const standbyTonight = (season, userId) => Boolean(meetingOf(season)?.groups?.some((g) => (g.standbyIds || []).some((id) => same(id, userId))));
 
 const groupLabel = (n) => `Bid Comm ${n}`;
 
-module.exports = { GROUPS, nightOf, meetingOf, peopleOf, groupOf, leads, standbyTonight, groupLabel, same };
+module.exports = { GROUPS, nightOf, meetingOf, peopleOf, groupOf, leads, scribes, writesNotes, standbyTonight, groupLabel, same };

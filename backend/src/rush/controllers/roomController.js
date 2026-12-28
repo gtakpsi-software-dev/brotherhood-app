@@ -10,7 +10,7 @@ const RushBidcomPresence = require('../models/RushBidcomPresence');
 const { httpError, parse, sinceQuery, anonCode, meetingDate, meeting: meetingSchema, discussed: discussedSchema, quickVote, quickCast } = require('../schemas');
 const { namesFor } = require('../roster');
 const { noteVersion, forgetLive } = require('../liveCache');
-const { GROUPS, nightOf, meetingOf, peopleOf, groupOf, leads, groupLabel, same } = require('../meetingNight');
+const { GROUPS, nightOf, meetingOf, peopleOf, groupOf, leads, scribes, groupLabel, same } = require('../meetingNight');
 const { BIDCOM_STAGES, currentStage, stageLabel } = require('../sections');
 const { INVITE_KINDS, kindsFor, motionFor, tallyQuick } = require('../quickVotes');
 const { reviewByCode, reviewForRushee } = require('./reviewController');
@@ -52,10 +52,12 @@ const presentMeeting = (meeting, names) =>
       label: groupLabel(g.n),
       room: g.room || '',
       lead: g.leadId ? { id: String(g.leadId), name: names.get(String(g.leadId)) || 'A brother' } : null,
+      scribe: g.scribeId ? { id: String(g.scribeId), name: names.get(String(g.scribeId)) || 'A brother' } : null,
       people: peopleOf(g).map((id) => ({
         id: String(id),
         name: names.get(String(id)) || 'A brother',
         lead: same(id, g.leadId),
+        scribe: same(id, g.scribeId),
         standby: (g.standbyIds || []).some((s) => same(s, id)),
       })),
     })),
@@ -154,6 +156,8 @@ const projectRoom = (shared, req) => {
     meeting: shared.meeting,
     myGroup: group?.n ?? null,
     isLead: lead,
+    isScribe: scribes(group, req.user.id),
+    canWrite: req.permissions.has('rush.bidcom.write'),
     canManage: manage,
     canStart: Boolean(meeting) && (lead || manage),
     kinds: meeting ? kindsFor(meeting.stage) : [],
@@ -458,7 +462,9 @@ const cleanGroups = async (season, groups) => {
     if (n === 1 && !people.length) throw httpError(400, 'Add people to Bid Comm 1.');
     if (people.length && !g.leadId) throw httpError(400, `Pick a lead for ${label}.`);
     if (g.leadId && !people.includes(String(g.leadId))) throw httpError(400, `${label}'s lead has to be in ${label}.`);
-    return { n, room: g.room, leadId: g.leadId ? asId(g.leadId) : null, memberIds: memberIds.map(asId), standbyIds: standbyIds.map(asId) };
+    if (g.scribeId && !people.includes(String(g.scribeId))) throw httpError(400, `${label}'s scribe has to be in ${label}.`);
+    const scribeId = g.scribeId && !same(g.scribeId, g.leadId) ? asId(g.scribeId) : null;
+    return { n, room: g.room, leadId: g.leadId ? asId(g.leadId) : null, scribeId, memberIds: memberIds.map(asId), standbyIds: standbyIds.map(asId) };
   }).filter((g) => g.memberIds.length || g.standbyIds.length);
 };
 

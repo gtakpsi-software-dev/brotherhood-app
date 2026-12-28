@@ -81,6 +81,7 @@ const meetingGroupSchema = new mongoose.Schema(
     n: { type: Number, enum: [1, 2], required: true },
     room: { type: String, trim: true, default: '' },
     leadId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    scribeId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     memberIds: { type: [mongoose.Schema.Types.ObjectId], default: [] },
     standbyIds: { type: [mongoose.Schema.Types.ObjectId], default: [] },
   },

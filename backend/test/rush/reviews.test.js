@@ -1,14 +1,16 @@
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  start, stop, reset, makeUser, setRushAudience, as, liveSeason, register, RushSeason, RushBidcomReview,
+  start, stop, reset, makeUser, setRushAudience, as, liveSeason, register, RushSeason, RushBidcomReview, forgetLive,
 } = require('./helpers');
+const { nightOf } = require('../../src/rush/meetingNight');
 
 let app;
 let season;
 let admin;
 let alice;
 let bob;
+let cara;
 let code;
 
 before(async () => {
@@ -20,11 +22,16 @@ beforeEach(async () => {
   await setRushAudience('everyone');
   const a = await makeUser('brother', { firstName: 'Alice' });
   const b = await makeUser('brother', { firstName: 'Bob' });
-  season = await liveSeason({ bidCommittee: [a.id, b.id] });
+  const c = await makeUser('brother', { firstName: 'Cara' });
+  season = await liveSeason({
+    bidCommittee: [a.id, b.id, c.id],
+    bidcomNights: [{ date: nightOf(), stage: 'open', groups: [{ n: 1, leadId: a.id, scribeId: b.id, memberIds: [a.id, b.id, c.id] }] }],
+  });
   await register(season._id);
   admin = as(app, await makeUser('admin'));
   alice = as(app, a);
   bob = as(app, b);
+  cara = as(app, c);
   code = (await alice.get('/bidcom/rushees')).body.data.rushees[0].code;
 });
 
@@ -94,4 +101,50 @@ test('summary sections follow the season settings', async () => {
   await alice.post(`/bidcom/reviews/${code}/lease/overall`);
   await alice.put(`/bidcom/reviews/${code}/sections/overall`, { value: 'Promising.', rev: 0 });
   assert.equal(await status(), 'inProgress');
+});
+
+const moveMeeting = async (days) => {
+  const date = nightOf(season, new Date(Date.now() + days * 24 * 60 * 60 * 1000));
+  await RushSeason.updateOne({ _id: season._id }, { $set: { 'bidcomNights.0.date': date } });
+  forgetLive();
+};
+
+test('only leads, scribes and admins write; other members read along', async () => {
+  const lease = (client) => client.post(`/bidcom/reviews/${code}/lease/openNeed`);
+  const mark = (client) => client.put(`/bidcom/invites/pis/${code}`, { invited: true, reason: 'Strong.' });
+  const note = async (client) => client.patch(`/sorting/${code}`, { notes: 'Ask about service.', version: (await admin.get('/sorting')).body.data.cards[0].version });
+  const canWrite = async (client) => (await client.get('/bidcom/room')).body.data.canWrite;
+
+  assert.equal((await lease(cara)).status, 403);
+  assert.equal((await cara.put(`/bidcom/reviews/${code}/sections/openNeed`, { value: 'Mine.', rev: 0 })).status, 403);
+  assert.equal((await mark(cara)).status, 403);
+  assert.equal((await cara.post('/bidcom/invites/pis/fill')).status, 403);
+  assert.equal((await note(cara)).status, 403);
+  assert.equal(await canWrite(cara), false);
+
+  for (const client of [alice, bob, admin]) {
+    assert.equal((await lease(client)).status, 200);
+    assert.equal((await client.put(`/bidcom/reviews/${code}/sections/openNeed`, { value: 'More 1:1s.', rev: (await client.get(`/bidcom/reviews/${code}`)).body.data.sections.find((s) => s.key === 'openNeed').rev })).status, 200);
+    await client.delete(`/bidcom/reviews/${code}/lease/openNeed`);
+    assert.equal((await mark(client)).status, 200);
+    assert.equal((await note(client)).status, 200);
+    assert.equal(await canWrite(client), true);
+  }
+
+  const read = await cara.get(`/bidcom/reviews/${code}`);
+  assert.equal(section(read.body, 'openNeed').value, 'More 1:1s.');
+  assert.equal((await cara.get('/bidcom/invites')).body.data.canMark, false);
+  const board = (await cara.get('/sorting')).body.data;
+  assert.equal(board.canWrite, false);
+  assert.equal(board.cards[0].notes, 'Ask about service.');
+  assert.equal((await cara.patch(`/sorting/${code}`, { column: 'IN_CLOUD', version: board.cards[0].version })).status, 200);
+});
+
+test('the last meeting keeps writing until the next one, and a future meeting gives nothing yet', async () => {
+  const lease = async (client) => (await client.post(`/bidcom/reviews/${code}/lease/openNeed`)).status;
+  await moveMeeting(-2);
+  assert.equal(await lease(alice), 200);
+  assert.equal(await lease(cara), 403);
+  await moveMeeting(2);
+  assert.equal(await lease(alice), 403);
 });

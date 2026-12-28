@@ -46,7 +46,6 @@ router.get('/me/flags', withLive('rush.comment'), comments.myFlags);
 
 router.post('/rushees/:id/comments', withLive('rush.comment'), comments.createComment);
 router.patch('/comments/:id', withLive('rush.comment'), comments.updateComment);
-router.delete('/comments/:id', withLive('rush.comment'), comments.deleteComment);
 
 router.get('/checkin/token/:token', withLive('rush.checkin'), checkin.byToken);
 router.get('/checkin/search', withLive('rush.checkin'), checkin.search);
@@ -60,15 +59,15 @@ router.post('/bidcom/comments/:id/flag', withLive('rush.bidcom'), bidcom.flagCom
 router.patch('/bidcom/flags/:id', withLive('rush.bidcom'), bidcom.updateFlag);
 
 router.get('/bidcom/invites', withLive('rush.bidcom'), invites.list);
-router.put('/bidcom/invites/:stage/:code', withLive('rush.bidcom'), invites.mark);
-router.post('/bidcom/invites/:stage/fill', withLive('rush.bidcom'), invites.fill);
+router.put('/bidcom/invites/:stage/:code', withLive('rush.bidcom.write'), invites.mark);
+router.post('/bidcom/invites/:stage/fill', withLive('rush.bidcom.write'), invites.fill);
 router.post('/bidcom/invites/:stage/publish', withLive('rush.bidcom.manage'), invites.publish);
 router.get('/bidcom/invites/:stage/emails', withLive('rush.pii'), invites.emails);
 
 router.get('/bidcom/reviews/:code', withLiveCached('rush.bidcom'), reviews.getReview);
-router.post('/bidcom/reviews/:code/lease/:section', withLive('rush.bidcom'), reviews.takeLease);
+router.post('/bidcom/reviews/:code/lease/:section', withLive('rush.bidcom.write'), reviews.takeLease);
 router.delete('/bidcom/reviews/:code/lease/:section', withLive('rush.bidcom'), reviews.dropLease);
-router.put('/bidcom/reviews/:code/sections/:section', withLive('rush.bidcom'), reviews.saveSection);
+router.put('/bidcom/reviews/:code/sections/:section', withLive('rush.bidcom.write'), reviews.saveSection);
 
 router.get('/bidcom/room', withLiveCached(BIDCOM_ROOM), rooms.room);
 router.get('/bidcom/nights', withLive(BIDCOM_ROOM), rooms.listNights);

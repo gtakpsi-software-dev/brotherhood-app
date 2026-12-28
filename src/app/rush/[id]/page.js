@@ -49,7 +49,7 @@ function Facts({ season, rushee, attendance }) {
   );
 }
 
-function CommentsSection({ live, data, onSaved, onDeleted }) {
+function CommentsSection({ live, data, onSaved }) {
   const { season, commentNight, can } = live;
   const { rushee, comments, othersHidden, visibility } = data;
   const mine = commentNight ? comments.find((c) => c.mine && c.nightId === commentNight.id) || null : null;
@@ -79,7 +79,6 @@ function CommentsSection({ live, data, onSaved, onDeleted }) {
               existing={comment}
               flag={comment.flag}
               onSaved={onSaved}
-              onDeleted={onDeleted}
             />
           </div>
         ))}
@@ -94,7 +93,6 @@ function CommentsSection({ live, data, onSaved, onDeleted }) {
             existing={mine}
             flag={mine?.flag || null}
             onSaved={onSaved}
-            onDeleted={onDeleted}
           />
         ) : (
           <Notice>Comments are closed right now. They open when a rush night starts.</Notice>
@@ -137,18 +135,12 @@ function RusheeBody({ live }) {
   }, [load]);
 
   const saved = (comment) => {
-    markCommented(season.id, id, comment.nightId, true);
+    markCommented(season.id, id, comment.nightId);
     setState((current) => ({
       ...current,
       data: { ...current.data, comments: [...current.data.comments.filter((c) => c.id !== comment.id), comment] },
     }));
     load();
-  };
-
-  const deleted = (commentId) => {
-    const removed = state.data.comments.find((c) => c.id === commentId);
-    if (removed) markCommented(season.id, id, removed.nightId, false);
-    setState((current) => ({ ...current, data: { ...current.data, comments: current.data.comments.filter((c) => c.id !== commentId) } }));
   };
 
   const { loading, data, error, missing } = state;
@@ -188,7 +180,7 @@ function RusheeBody({ live }) {
         <Facts season={season} rushee={rushee} attendance={attendance} />
       </div>
       <div className="mt-6">
-        <CommentsSection live={live} data={data} onSaved={saved} onDeleted={deleted} />
+        <CommentsSection live={live} data={data} onSaved={saved} />
       </div>
     </div>
   );

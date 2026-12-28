@@ -41,7 +41,7 @@ test('live summary shows nights, tonight, rubric and my permissions', async () =
 
   const admin = await as(app, await makeUser('admin')).get('/live');
   assert.deepEqual(admin.body.data.permissions, [
-    'rush.bidcom', 'rush.bidcom.manage', 'rush.checkin', 'rush.comment', 'rush.manage', 'rush.pii', 'rush.pis.manage',
+    'rush.bidcom', 'rush.bidcom.manage', 'rush.bidcom.write', 'rush.checkin', 'rush.comment', 'rush.manage', 'rush.pii', 'rush.pis.manage',
     'rush.release', 'rush.sorting.edit', 'rush.sorting.view', 'rush.view', 'rush.vote.run',
   ]);
 });

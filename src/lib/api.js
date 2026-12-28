@@ -278,7 +278,6 @@ export const rushAPI = {
   myComments: () => api.get('/rush/me/comments'),
   comment: (rusheeId, body) => api.post(`/rush/rushees/${rusheeId}/comments`, body),
   updateComment: (id, body) => api.patch(`/rush/comments/${id}`, body),
-  removeComment: (id) => api.delete(`/rush/comments/${id}`),
   checkinToken: (token) => api.get(`/rush/checkin/token/${encodeURIComponent(token)}`),
   checkinSearch: (q, config) => api.get('/rush/checkin/search', { params: { q }, ...config }),
   checkinTonight: () => api.get('/rush/checkin/tonight'),

@@ -1,6 +1,7 @@
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { start, stop, reset, makeUser, setRushAudience, as, liveSeason, register, forgetLive } = require('./helpers');
+const { nightOf } = require('../../src/rush/meetingNight');
 
 let app;
 let season;
@@ -16,7 +17,11 @@ beforeEach(async () => {
   await reset();
   await setRushAudience('everyone');
   const memberUser = await makeUser('brother');
-  season = await liveSeason({ bidCommittee: [memberUser.id], sorting: { columns: undefined, tags: [{ key: 'legacy', label: 'Legacy', color: 'gold' }], brothersCanView: false } });
+  season = await liveSeason({
+    bidCommittee: [memberUser.id],
+    bidcomNights: [{ date: nightOf(), stage: 'open', groups: [{ n: 1, leadId: memberUser.id, memberIds: [memberUser.id] }] }],
+    sorting: { columns: undefined, tags: [{ key: 'legacy', label: 'Legacy', color: 'gold' }], brothersCanView: false },
+  });
   for (let i = 0; i < 3; i += 1) await register(season._id);
   admin = as(app, await makeUser('admin'));
   member = as(app, memberUser);

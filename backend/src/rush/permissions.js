@@ -1,4 +1,4 @@
-const { standbyTonight } = require('./meetingNight');
+const { standbyTonight, writesNotes } = require('./meetingNight');
 
 const RUSH_PERMISSIONS = [
   { key: 'rush.view', label: 'See rushees: the roster, rushee pages and your own comments.', default: 'brother' },
@@ -9,7 +9,8 @@ const RUSH_PERMISSIONS = [
   { key: 'rush.release', label: 'Release or unrelease a night\'s comments to bid committee.' },
   { key: 'rush.bidcom.manage', label: 'Choose the season\'s bid committee, set up meeting rooms and run room votes.' },
   { key: 'rush.bidcom', label: 'The bid committee workspace: comments, flags, summaries and room votes.', season: true },
-  { key: 'rush.sorting.edit', label: 'Move cards and edit tags and notes on the sorting board.', season: true },
+  { key: 'rush.bidcom.write', label: 'Write bid committee notes and mark invites: leads, scribes and chairs.', season: true },
+  { key: 'rush.sorting.edit', label: 'Move cards and edit tags on the sorting board.', season: true },
   { key: 'rush.sorting.view', label: 'See the sorting board.', season: true },
   { key: 'rush.pii', label: 'Rushee email, phone and housing, and exports with them.' },
   { key: 'rush.vote.run', label: 'Open and close bid votes.' },
@@ -33,7 +34,10 @@ const rushPermissions = (user, season) => {
   if (!user || !MEMBER_ROLES.includes(user.role)) return permissions;
   EVERY_MEMBER.forEach((p) => permissions.add(p));
   ADMIN_ONLY.filter((p) => granted(user, p)).forEach((p) => permissions.add(p));
-  if (isAdmin(user) || onBidCommittee(user, season)) ['rush.bidcom', 'rush.sorting.edit', 'rush.sorting.view'].forEach((p) => permissions.add(p));
+  if (isAdmin(user) || onBidCommittee(user, season)) {
+    ['rush.bidcom', 'rush.sorting.edit', 'rush.sorting.view'].forEach((p) => permissions.add(p));
+    if (permissions.has('rush.bidcom.manage') || writesNotes(season, user.id)) permissions.add('rush.bidcom.write');
+  }
   if (season?.sorting?.brothersCanView) permissions.add('rush.sorting.view');
   return permissions;
 };

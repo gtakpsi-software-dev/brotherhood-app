@@ -29,6 +29,7 @@ export default function TonightBanner({ room }) {
           You&apos;re in <span className="font-semibold">{mine.label}</span>
           {mine.room && ` · ${mine.room}`}
           {room.isLead ? " · you lead" : mine.lead ? ` · led by ${mine.lead.name}` : ""}
+          {room.isScribe && " · you scribe"}
           <span className="block text-xs text-paper/70">
             {room.myGroup === 2 ? "Bottom of the list up" : "Top of the list down"}
             {others.map((g) => ` · ${g.label}${g.room ? ` in ${g.room}` : ""}`).join("")}

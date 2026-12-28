@@ -15,7 +15,7 @@ export default function CardSheet({ card, board, now, onClose, onChange }) {
   const [notes, setNotes] = useState(card.notes || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const { canEdit, columns, tags } = board;
+  const { canEdit, canWrite, columns, tags } = board;
   const named = displayName(card) !== card.code;
 
   const apply = async (changes) => {
@@ -87,7 +87,13 @@ export default function CardSheet({ card, board, now, onClose, onChange }) {
             </div>
           </section>
         )}
-        {canEdit && (
+        {!canWrite && card.notes && (
+          <section className="space-y-2">
+            <h3 className="text-xs uppercase tracking-[0.12em] text-muted">Bid committee notes</h3>
+            <p className="whitespace-pre-line text-sm leading-relaxed text-ink-soft">{card.notes}</p>
+          </section>
+        )}
+        {canWrite && (
           <section className="space-y-2">
             <Label htmlFor="card-notes" hint={`${notes.length}/${NOTES_MAX}`}>Bid committee notes</Label>
             <Textarea id="card-notes" rows={4} maxLength={NOTES_MAX} value={notes} onChange={(e) => setNotes(e.target.value)} disabled={busy} />

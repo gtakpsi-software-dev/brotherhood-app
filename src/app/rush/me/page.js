@@ -25,11 +25,7 @@ function MyComment({ season, comment }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <p className="min-w-0 flex-1 truncate font-semibold text-ink">{fullName(comment.rushee)}</p>
-            {comment.flag ? (
-              <span className="shrink-0 text-xs text-gold-deep">Revise</span>
-            ) : (
-              comment.editable && <span className="shrink-0 text-xs text-success">Editable</span>
-            )}
+            {comment.flag && <span className="shrink-0 text-xs text-gold-deep">Revise</span>}
             <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted" aria-hidden />
           </div>
           <p className="mt-0.5 line-clamp-2 text-sm text-ink-soft">{comment.text}</p>

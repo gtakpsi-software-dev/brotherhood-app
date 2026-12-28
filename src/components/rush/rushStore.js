@@ -10,14 +10,14 @@ export const loadRoster = async (seasonId) => {
   return roster.rows;
 };
 
-export const markCommented = (seasonId, rusheeId, nightId, commented) => {
+export const markCommented = (seasonId, rusheeId, nightId) => {
   if (roster?.seasonId !== seasonId) return;
   roster = {
     seasonId,
     rows: roster.rows.map((row) => {
       if (row.id !== rusheeId) return row;
       const others = row.myCommentNights.filter((id) => id !== nightId);
-      return { ...row, myCommentNights: commented ? [...others, nightId] : others };
+      return { ...row, myCommentNights: [...others, nightId] };
     }),
   };
 };
