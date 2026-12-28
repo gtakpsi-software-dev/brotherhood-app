@@ -17,7 +17,8 @@
     "test:rush": "node --test --test-concurrency=1 test/rush/*.test.js",
     "test:permissions": "node --test --test-concurrency=1 test/permissions/*.test.js",
     "test:points": "node --test --test-concurrency=1 test/points/*.test.js",
-    "test:pledge": "node --test --test-concurrency=1 test/pledge/*.test.js"
+    "test:pledge": "node --test --test-concurrency=1 test/pledge/*.test.js",
+    "test:resumes": "node --test --test-concurrency=1 test/resumes/*.test.js"
   },
   "keywords": [],
   "author": "",
