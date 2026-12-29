@@ -20,7 +20,7 @@ const RESULTS = 6;
 
 const dayLabel = (date) => new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
-const emptyGroup = () => ({ room: "", leadId: "", memberIds: [], standbyIds: [] });
+const emptyGroup = () => ({ room: "", leadId: "", scribeId: "", memberIds: [], standbyIds: [] });
 
 const draftOf = (night, stage) => ({
   stage: night?.stage || stage,
@@ -30,6 +30,7 @@ const draftOf = (night, stage) => ({
     return {
       room: g.room,
       leadId: g.lead?.id || "",
+      scribeId: g.scribe?.id || "",
       memberIds: g.people.filter((p) => !p.standby).map((p) => p.id),
       standbyIds: g.people.filter((p) => p.standby).map((p) => p.id),
     };
@@ -62,13 +63,15 @@ function StandbyPicker({ id, people, taken, onAdd, disabled }) {
 function GroupEditor({ n, group, other, committee, people, names, onChange, disabled }) {
   const inGroup = [...group.memberIds, ...group.standbyIds];
   const taken = new Set([...inGroup, ...other.memberIds, ...other.standbyIds]);
+  const rolesWithout = (id) => ({ leadId: group.leadId === id ? "" : group.leadId, scribeId: group.scribeId === id ? "" : group.scribeId });
   const toggle = (id) =>
-    onChange({
-      ...group,
-      memberIds: group.memberIds.includes(id) ? group.memberIds.filter((m) => m !== id) : [...group.memberIds, id],
-      leadId: group.leadId === id && group.memberIds.includes(id) ? "" : group.leadId,
-    });
-  const dropStandby = (id) => onChange({ ...group, standbyIds: group.standbyIds.filter((s) => s !== id), leadId: group.leadId === id ? "" : group.leadId });
+    onChange(
+      group.memberIds.includes(id)
+        ? { ...group, ...rolesWithout(id), memberIds: group.memberIds.filter((m) => m !== id) }
+        : { ...group, memberIds: [...group.memberIds, id] }
+    );
+  const dropStandby = (id) => onChange({ ...group, ...rolesWithout(id), standbyIds: group.standbyIds.filter((s) => s !== id) });
+  const setLead = (id) => onChange({ ...group, leadId: id, scribeId: group.scribeId === id ? "" : group.scribeId });
 
   return (
     <section className={`${panel} space-y-4`}>
@@ -117,13 +120,21 @@ function GroupEditor({ n, group, other, committee, people, names, onChange, disa
       {people.length > 0 && <StandbyPicker id={`standby-${n}`} people={people} taken={taken} disabled={disabled} onAdd={(id) => onChange({ ...group, standbyIds: [...group.standbyIds, id] })} />}
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor={`lead-${n}`} className="text-sm text-ink-soft">Lead</label>
-        <PillSelect id={`lead-${n}`} value={group.leadId} onChange={(e) => onChange({ ...group, leadId: e.target.value })} disabled={disabled || !inGroup.length}>
+        <PillSelect id={`lead-${n}`} value={group.leadId} onChange={(e) => setLead(e.target.value)} disabled={disabled || !inGroup.length}>
           <option value="">Pick a lead</option>
           {inGroup.map((id) => (
             <option key={id} value={id}>{names.get(id) || "A brother"}</option>
           ))}
         </PillSelect>
+        <label htmlFor={`scribe-${n}`} className="ml-2 text-sm text-ink-soft">Scribe</label>
+        <PillSelect id={`scribe-${n}`} value={group.scribeId} onChange={(e) => onChange({ ...group, scribeId: e.target.value })} disabled={disabled || !group.leadId}>
+          <option value="">Same as lead</option>
+          {inGroup.filter((id) => id !== group.leadId).map((id) => (
+            <option key={id} value={id}>{names.get(id) || "A brother"}</option>
+          ))}
+        </PillSelect>
       </div>
+      <p className="text-xs text-muted">The lead and scribe write the notes and mark invites. Everyone else in the group reads along.</p>
     </section>
   );
 }
@@ -141,7 +152,7 @@ function ReadOnly({ night }) {
             {g.people.map((p) => (
               <li key={p.id} className={`rounded-full border px-3 py-1 text-sm ${p.lead ? "border-navy bg-navy text-paper" : p.standby ? "border-gold/50 bg-gold-soft text-gold-deep" : "border-line bg-mist text-ink-soft"}`}>
                 {p.name}
-                {p.lead ? " · lead" : p.standby ? " · standby" : ""}
+                {p.lead ? " · lead" : p.scribe ? " · scribe" : p.standby ? " · standby" : ""}
               </li>
             ))}
           </ul>
@@ -181,7 +192,7 @@ function Editor({ data, date, onSaved }) {
       () =>
         rushAPI.saveBidcomNight(date, {
           stage: draft.stage,
-          groups: draft.groups.map((g) => ({ room: g.room.trim(), leadId: g.leadId || null, memberIds: g.memberIds, standbyIds: g.standbyIds })),
+          groups: draft.groups.map((g) => ({ room: g.room.trim(), leadId: g.leadId || null, scribeId: g.scribeId || null, memberIds: g.memberIds, standbyIds: g.standbyIds })),
         }),
       "Couldn't save the rooms."
     );

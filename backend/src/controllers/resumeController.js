@@ -15,16 +15,18 @@ const pdfParse = require('pdf-parse');
 
 const VECTOR_HITS = 30;
 const VECTOR_SCORE_GAP = 0.05;
+// Tuned for voyage-4-lite: unrelated searches land below this.
+const VECTOR_MIN_SCORE = 0.61;
 
 const closeToBest = (hits) => {
-  const best = hits[0]?.score ?? 0;
-  return hits.filter((h) => h.score >= best - VECTOR_SCORE_GAP).slice(0, VECTOR_HITS).map((h) => h.id);
+  const floor = Math.max(VECTOR_MIN_SCORE, (hits[0]?.score ?? 0) - VECTOR_SCORE_GAP);
+  return hits.filter((h) => h.score >= floor).slice(0, VECTOR_HITS).map((h) => h.id);
 };
 
 const vectorRanking = async (q) => {
   let embedding;
   try {
-    [embedding] = (await generateEmbeddings(q)) || [];
+    [embedding] = (await generateEmbeddings(q, 'query')) || [];
   } catch {
     return null;
   }
@@ -179,7 +181,9 @@ const searchResumes = async (req, res) => {
       const keywordHits = (complete.length ? complete : matches).sort((a, b) => b.match.score - a.match.score);
       keywordHits.forEach((h) => reasons.set(h.id, h.match.reasons));
 
-      const vectorIds = (await isEnabled('semanticSearch', req.user)) ? await vectorRanking(q).catch(() => null) : null;
+      const nameLookup = complete.length > 0 && complete.every((h) => !h.match.reasons.length);
+      const byMeaning = !nameLookup && (await isEnabled('semanticSearch', req.user));
+      const vectorIds = byMeaning ? await vectorRanking(q).catch(() => null) : null;
       mode = vectorIds ? 'hybrid' : 'keyword';
       (vectorIds || []).forEach((id) => !reasons.has(id) && reasons.set(id, ['Similar experience']));
 

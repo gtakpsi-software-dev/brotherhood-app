@@ -1,6 +1,7 @@
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
 const { start, stop, reset, makeUser, setRushAudience, as, register, intake, forgetLive, HOUR, RushSeason, Rushee } = require('./helpers');
+const { nightOf } = require('../../src/rush/meetingNight');
 const RushAudit = require('../../src/rush/models/RushAudit');
 const RushPisInterview = require('../../src/rush/models/RushPisInterview');
 const RushPisSheet = require('../../src/rush/models/RushPisSheet');
@@ -10,6 +11,7 @@ let app;
 let season;
 let admin;
 let member;
+let reader;
 let brother;
 let pledge;
 let regs;
@@ -31,6 +33,7 @@ beforeEach(async () => {
   await Promise.all([RushAudit.deleteMany({}), RushPisInterview.deleteMany({}), RushPisSheet.deleteMany({}), RushPisAvailability.deleteMany({})]);
   await setRushAudience('everyone');
   const memberUser = await makeUser('brother');
+  const readerUser = await makeUser('brother');
   const pledgeUser = await makeUser('pledge');
   const now = Date.now();
   season = await RushSeason.create({
@@ -41,12 +44,14 @@ beforeEach(async () => {
     registrationOpensAt: new Date(now - 48 * HOUR),
     registrationClosesAt: new Date(now + 48 * HOUR),
     nights: nights(now),
-    bidCommittee: [memberUser.id, pledgeUser.id],
+    bidCommittee: [memberUser.id, readerUser.id, pledgeUser.id],
+    bidcomNights: [{ date: nightOf(null, new Date(now - 24 * HOUR)), stage: 'open', groups: [{ n: 1, leadId: memberUser.id, memberIds: [memberUser.id, readerUser.id] }] }],
   });
   regs = {};
   for (const name of ['Avery', 'Blake', 'Casey']) regs[name] = await register(season._id, { firstName: name, lastName: 'Sample' });
   admin = as(app, await makeUser('admin'));
   member = as(app, memberUser);
+  reader = as(app, readerUser);
   brother = as(app, await makeUser('brother'));
   pledge = as(app, pledgeUser);
 });
@@ -121,7 +126,7 @@ test('events have no comments or check-in and stay off brother night lists', asy
   assert.equal((await admin.post(`/seasons/${season._id}/nights/event1/release`)).status, 400);
 });
 
-test('bid committee marks invites, only chairs and admins publish, pledges and other brothers are out', async () => {
+test('bid committee leads mark invites, only chairs and admins publish, pledges and other brothers are out', async () => {
   const { Avery } = await codes();
   const mark = (client, body = { invited: true, reason: 'Strong both nights' }) => client.put(`/bidcom/invites/pis/${Avery}`, body);
 
@@ -130,6 +135,9 @@ test('bid committee marks invites, only chairs and admins publish, pledges and o
   assert.equal((await pledge.get('/bidcom/invites')).status, 403);
   assert.equal((await mark(pledge)).status, 403);
   assert.equal((await pledge.post('/bidcom/invites/pis/fill')).status, 403);
+  assert.equal((await reader.get('/bidcom/invites')).status, 200);
+  assert.equal((await mark(reader)).status, 403);
+  assert.equal((await reader.post('/bidcom/invites/pis/fill')).status, 403);
 
   const marked = await mark(member);
   assert.equal(marked.status, 200, marked.body.message);

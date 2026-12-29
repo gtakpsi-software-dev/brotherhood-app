@@ -94,7 +94,6 @@ const getRushee = handle('Loading rushee', async (req, res) => {
     openFlagsFor(req.user.id, { rusheeId: rushee._id }),
   ]);
   const names = await namesFor([...comments.map((c) => c.authorId), ...attendance.map((a) => a.checkedInBy)]);
-  const now = new Date();
   res.status(200).json({
     error: false,
     data: {
@@ -103,7 +102,7 @@ const getRushee = handle('Loading rushee', async (req, res) => {
         pisStartsAt: registration.pisAssigned?.startsAt || null,
       },
       attendance: attendance.map((a) => presentAttendance(a, names)),
-      comments: comments.map((c) => presentComment(c, { season, names, userId: req.user.id, now, flags })),
+      comments: comments.map((c) => presentComment(c, { names, userId: req.user.id, flags })),
       visibility: visibilityOf(season),
       othersHidden,
     },
@@ -133,12 +132,11 @@ const myComments = handle('Loading your comments', async (req, res) => {
     namesFor([req.user.id]),
     openFlagsFor(req.user.id, { seasonId: season._id }),
   ]);
-  const now = new Date();
   const data = comments
     .filter((c) => cards.has(String(c.rusheeId)))
     .map((c) => {
       const { rushee, registration } = cards.get(String(c.rusheeId));
-      return { ...presentComment(c, { season, names, userId: req.user.id, now, flags }), rushee: presentRushee(registration, rushee) };
+      return { ...presentComment(c, { names, userId: req.user.id, flags }), rushee: presentRushee(registration, rushee) };
     });
   res.status(200).json({ error: false, data });
 });

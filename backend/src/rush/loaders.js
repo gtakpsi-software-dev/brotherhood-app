@@ -71,6 +71,7 @@ const DENIED = {
   'rush.checkin': "You can't check rushees in.",
   'rush.comment': "You can't comment on rushees.",
   'rush.bidcom': 'Only the bid committee can see this.',
+  'rush.bidcom.write': 'Only bid committee leads, scribes and chairs can write here.',
   'rush.sorting.view': 'Only the bid committee can see the sorting board right now.',
   'rush.sorting.edit': 'Only the bid committee can change the sorting board.',
   'rush.vote.run': 'Only the vote runner can do this.',

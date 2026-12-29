@@ -45,7 +45,6 @@ test('a brother comments once per night, for the night whose window is open', as
   assert.equal(res.body.data.author.id, user.id);
   assert.match(res.body.data.author.name, /^Test Person/);
   assert.deepEqual(res.body.data.ratings, RATINGS);
-  assert.equal(res.body.data.editable, true);
 
   const again = await comment(brother, { text: 'Second try.' });
   assert.equal(again.status, 409);
@@ -109,30 +108,19 @@ test('identity and night cannot be set from the body', async () => {
   assert.equal(String(saved.authorId), user.id);
 });
 
-test('only the author edits or deletes, and only while the window is open', async () => {
+test('a posted comment is locked, even for its author while the window is open', async () => {
   const author = as(app, await makeUser('brother'));
   const other = as(app, await makeUser('brother'));
   const admin = as(app, await makeUser('admin'));
   const { id } = (await comment(author)).body.data;
 
-  assert.equal((await other.patch(`/comments/${id}`, { text: 'Hijacked.' })).status, 403);
-  assert.equal((await admin.patch(`/comments/${id}`, { text: 'Hijacked.' })).status, 403);
-  assert.equal((await other.delete(`/comments/${id}`)).status, 403);
-
-  const edited = await author.patch(`/comments/${id}`, { text: 'Even better on second look.', ratings: { ...RATINGS, group: 4 } });
-  assert.equal(edited.status, 200);
-  assert.equal(edited.body.data.text, 'Even better on second look.');
-  assert.equal(edited.body.data.ratings.group, 4);
-  assert.ok(edited.body.data.editedAt);
-
-  await shiftNights(-10 * HOUR);
-  assert.equal((await author.patch(`/comments/${id}`, { text: 'Too late.' })).status, 403);
-  assert.equal((await author.delete(`/comments/${id}`)).status, 403);
-
-  await shiftNights(0);
-  assert.equal((await author.delete(`/comments/${id}`)).status, 200);
-  assert.equal(await RushComment.countDocuments(), 0);
-  assert.equal((await author.delete(`/comments/${id}`)).status, 404);
+  for (const client of [author, other, admin]) {
+    assert.equal((await client.patch(`/comments/${id}`, { text: 'Changed.' })).status, 403);
+    assert.equal((await client.delete(`/comments/${id}`)).status, 404);
+  }
+  const saved = await RushComment.findById(id).lean();
+  assert.notEqual(saved.text, 'Changed.');
+  assert.equal(saved.editedAt ?? null, null);
 });
 
 const visible = async (client) => (await client.get(`/rushees/${rusheeId}`)).body.data;
@@ -161,7 +149,6 @@ test('visibility afterOwn shows everything once I have commented', async () => {
   const data = await visible(me);
   assert.deepEqual(data.comments.map((c) => c.text), ['Their take.', 'My take.']);
   assert.equal(data.othersHidden, false);
-  assert.equal(data.comments[0].editable, false);
   assert.match(data.comments[0].author.name, /^Test Person/);
 });
 

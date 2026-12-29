@@ -212,6 +212,14 @@ const decide = (stage, row, reg) => {
   return null;
 };
 
+const inviteWriters = async (world) => {
+  const admin = await world.admin();
+  const room = await roomAs(world, admin);
+  const leadIds = new Set((room?.meeting?.groups || []).map((g) => g.lead?.id));
+  const leads = (await world.brothers()).filter((b) => leadIds.has(String(b._id)));
+  return leads.length ? leads : [admin];
+};
+
 const markInvites = async (world, ctx, { stage }) => {
   if (!['pis', 'closedNight'].includes(stage)) throw new Error('Pick pis or closedNight.');
   const members = await committee(world);
@@ -233,13 +241,14 @@ const markInvites = async (world, ctx, { stage }) => {
     if (!decision) left += 1;
     else work.push({ code: row.code, ...decision });
   });
+  const writers = await inviteWriters(world);
   let i = 0;
-  await pool(work, Math.min(members.length, 8), async (item) => {
-    const member = members[i % members.length];
+  await pool(work, writers.length, async (item) => {
+    const writer = writers[i % writers.length];
     i += 1;
-    const res = await world.api(member).put(`/rush/bidcom/invites/${stage}/${item.code}`, { invited: item.invited, reason: item.reason });
+    const res = await world.api(writer).put(`/rush/bidcom/invites/${stage}/${item.code}`, { invited: item.invited, reason: item.reason });
     if (res.ok) item.invited ? (yes += 1) : (no += 1);
-    await ctx.sleep(between(100, 400));
+    await ctx.sleep(between(1100, 1400));
   }, ctx);
   let published = '';
   if (world.toggles.simPublishesInvites) {

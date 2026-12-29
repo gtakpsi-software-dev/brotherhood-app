@@ -29,13 +29,8 @@ const commentNight = (season, now = new Date()) => latestWhere(season, (n, at) =
 
 const checkinNight = (season, now = new Date()) => latestWhere(season, (n, at) => contains(checkinWindow(n), at), now);
 
-const commentsOpen = (season, nightId, now = new Date()) => {
-  const night = (season.nights || []).find((n) => n.id === nightId);
-  return Boolean(night && isRushNight(night) && contains(commentWindow(night), now));
-};
-
 const rubricOf = (season) => (season?.rubric?.categories?.length ? season.rubric : defaultRubric());
 
 const visibilityOf = (season) => season?.commentVisibility || 'own';
 
-module.exports = { commentWindow, checkinWindow, commentNight, checkinNight, commentsOpen, rubricOf, visibilityOf, COMMENT_GRACE_MS, CHECKIN_LEAD_MS };
+module.exports = { commentWindow, checkinWindow, commentNight, checkinNight, rubricOf, visibilityOf, COMMENT_GRACE_MS, CHECKIN_LEAD_MS };

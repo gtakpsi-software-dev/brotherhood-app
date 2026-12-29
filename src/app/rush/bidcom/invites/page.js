@@ -8,7 +8,7 @@ import { errorMessage } from "@/lib/feedbackFormat";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Hero from "@/components/feedback/Hero";
 import BlindPhoto from "@/components/rush/BlindPhoto";
-import InviteMark, { InviteChip } from "@/components/rush/InviteMark";
+import InviteMark, { InviteChip, InviteRead } from "@/components/rush/InviteMark";
 import LiveGate from "@/components/rush/LiveGate";
 import { columnLabel, displayName } from "@/components/rush/bidcomText";
 import { INVITE_STAGES, stageOf } from "@/components/rush/inviteText";
@@ -158,7 +158,7 @@ function StagePanel({ season, data, stage, outLabel, onFill, onPublish, busy }) 
         {info.publishedAt ? `Last published ${whenIn(season, info.publishedAt)}.` : "Not published yet."} Rushees see nothing until someone publishes.
       </p>
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-        {outLabel && (
+        {data.canMark && outLabel && (
           <Button size="sm" variant="outline" onClick={onFill} disabled={busy}>
             Invite everyone not in {outLabel}
           </Button>
@@ -189,13 +189,13 @@ function StagePanel({ season, data, stage, outLabel, onFill, onPublish, busy }) 
           </div>
         </div>
       )}
-      {!data.canPublish && <p className="text-xs text-muted">A bid committee chair or an admin publishes.</p>}
+      {!data.canPublish && <p className="text-xs text-muted">{data.canMark ? "" : "Leads and scribes mark invites. "}A bid committee chair or an admin publishes.</p>}
       {data.canCopyEmails && <CopyEmails stage={stage} />}
     </section>
   );
 }
 
-function Row({ row, stage, columns, revealed, onSaved }) {
+function Row({ row, stage, columns, revealed, canMark, onSaved }) {
   const named = displayName(row) !== row.code;
   return (
     <li className="space-y-3 rounded-[24px] border border-line bg-paper p-3 sm:p-4">
@@ -214,7 +214,11 @@ function Row({ row, stage, columns, revealed, onSaved }) {
           </div>
         </div>
       </div>
-      <InviteMark key={row.invites[stage].reason} stage={stage} code={row.code} mark={row.invites[stage]} onSaved={onSaved} compact />
+      {canMark ? (
+        <InviteMark key={row.invites[stage].reason} stage={stage} code={row.code} mark={row.invites[stage]} onSaved={onSaved} compact />
+      ) : (
+        <InviteRead stage={stage} mark={row.invites[stage]} />
+      )}
     </li>
   );
 }
@@ -281,7 +285,7 @@ function Invites({ live }) {
     body = (
       <ul className="grid gap-2.5 lg:grid-cols-2">
         {shown.map((row) => (
-          <Row key={row.code} row={row} stage={stage} columns={data.columns} revealed={data.revealed} onSaved={saved} />
+          <Row key={row.code} row={row} stage={stage} columns={data.columns} revealed={data.revealed} canMark={data.canMark} onSaved={saved} />
         ))}
       </ul>
     );

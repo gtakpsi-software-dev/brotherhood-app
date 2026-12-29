@@ -3,17 +3,15 @@ const { handle } = require('../../controllers/alumniEditController');
 const RushComment = require('../models/RushComment');
 const RushCommentFlag = require('../models/RushCommentFlag');
 const { httpError, parse, createComment: createSchema, updateComment: updateSchema } = require('../schemas');
-const { commentNight, commentsOpen, rubricOf } = require('../windows');
+const { commentNight, rubricOf } = require('../windows');
 const { findRushee, namesFor, withRegistrations } = require('../roster');
 const { presentRushee, BROTHER_FIELDS } = require('../present');
 
 const DUPLICATE_KEY = 11000;
 
-const nightName = (season, nightId) => (season.nights || []).find((n) => n.id === nightId)?.name || 'that night';
-
 const presentFlag = (flag) => ({ id: flag._id, reason: flag.reason, note: flag.note || '', createdAt: flag.createdAt });
 
-const presentComment = (comment, { season, names, userId, now, flags = new Map() }) => {
+const presentComment = (comment, { names, userId, flags = new Map() }) => {
   const mine = String(comment.authorId) === String(userId);
   const flag = mine ? flags.get(String(comment._id)) : null;
   return {
@@ -25,7 +23,6 @@ const presentComment = (comment, { season, names, userId, now, flags = new Map()
     createdAt: comment.createdAt,
     editedAt: comment.editedAt || null,
     mine,
-    editable: mine && (Boolean(flag) || commentsOpen(season, comment.nightId, now)),
     ...(flag && { flag: presentFlag(flag) }),
   };
 };
@@ -54,7 +51,7 @@ const cleanRatings = (input, rubric) => {
 
 const respond = async (res, status, comment, req) => {
   const [names, flags] = await Promise.all([namesFor([comment.authorId]), openFlagsFor(req.user.id, { commentId: comment._id })]);
-  res.status(status).json({ error: false, data: presentComment(comment, { season: req.season, names, userId: req.user.id, now: new Date(), flags }) });
+  res.status(status).json({ error: false, data: presentComment(comment, { names, userId: req.user.id, flags }) });
 };
 
 const createComment = handle('Saving comment', async (req, res) => {
@@ -77,25 +74,24 @@ const createComment = handle('Saving comment', async (req, res) => {
     await respond(res, 201, comment.toObject(), req);
   } catch (error) {
     if (error.code === DUPLICATE_KEY) {
-      throw httpError(409, `You already commented on ${found.registration.firstName} for ${night.name}. Edit that comment instead.`);
+      throw httpError(409, `You already commented on ${found.registration.firstName} for ${night.name}.`);
     }
     throw error;
   }
 });
 
-const ownComment = async (req, { revising = false } = {}) => {
+const flaggedComment = async (req) => {
   if (!mongoose.isObjectIdOrHexString(req.params.id)) throw httpError(404, 'Comment not found.');
   const comment = await RushComment.findOne({ _id: req.params.id, seasonId: req.season._id }).lean();
   if (!comment) throw httpError(404, 'Comment not found.');
   if (String(comment.authorId) !== req.user.id) throw httpError(403, 'You can only change your own comments.');
-  if (commentsOpen(req.season, comment.nightId)) return comment;
-  if (revising && (await RushCommentFlag.exists({ commentId: comment._id, status: 'open' }))) return comment;
-  throw httpError(403, `Comments for ${nightName(req.season, comment.nightId)} are closed.`);
+  if (await RushCommentFlag.exists({ commentId: comment._id, status: 'open' })) return comment;
+  throw httpError(403, "You can't edit a comment after posting it.");
 };
 
 const updateComment = handle('Saving comment', async (req, res) => {
   const body = parse(updateSchema, req.body);
-  const comment = await ownComment(req, { revising: true });
+  const comment = await flaggedComment(req);
   const set = { editedAt: new Date() };
   if (body.text !== undefined) set.text = body.text;
   if (body.ratings !== undefined) set.ratings = cleanRatings(body.ratings, rubricOf(req.season));
@@ -103,13 +99,6 @@ const updateComment = handle('Saving comment', async (req, res) => {
   if (!saved) throw httpError(404, 'Comment not found.');
   await RushCommentFlag.updateMany({ commentId: saved._id, status: 'open' }, { $set: { status: 'revised', resolvedAt: set.editedAt } });
   await respond(res, 200, saved, req);
-});
-
-const deleteComment = handle('Deleting comment', async (req, res) => {
-  const comment = await ownComment(req);
-  await RushComment.deleteOne({ _id: comment._id, authorId: req.user.id });
-  await RushCommentFlag.deleteMany({ commentId: comment._id });
-  res.status(200).json({ error: false });
 });
 
 const myFlags = handle('Loading your flagged comments', async (req, res) => {
@@ -132,4 +121,4 @@ const myFlags = handle('Loading your flagged comments', async (req, res) => {
   res.status(200).json({ error: false, data });
 });
 
-module.exports = { presentComment, openFlagsFor, createComment, updateComment, deleteComment, myFlags };
+module.exports = { presentComment, openFlagsFor, createComment, updateComment, myFlags };

@@ -6,7 +6,7 @@ require('dotenv').config({ path: path.join(__dirname, '..', '..', '.env') });
 /**
  * Generate embeddings for a given text or array of texts using Voyage AI
  * @param {string|string[]} input - The text or array of texts to embed
- * @param {string} model - The Voyage AI model to use (default: voyage-3)
+ * @param {string} [inputType] - 'query' for search text
  * @returns {Promise<number[][]>} - Array of embeddings
  */
 const ATLAS_KEY_PREFIX = 'al-';
@@ -17,7 +17,8 @@ const embeddingsUrl = (apiKey) => {
     return `${base.replace(/\/+$/, '')}/embeddings`;
 };
 
-const generateEmbeddings = async (input, model = process.env.VOYAGE_MODEL || 'voyage-3') => {
+const generateEmbeddings = async (input, inputType) => {
+    const model = process.env.VOYAGE_MODEL || 'voyage-3';
     const apiKey = process.env.VOYAGE_API_KEY;
 
     if (!apiKey) {
@@ -30,7 +31,8 @@ const generateEmbeddings = async (input, model = process.env.VOYAGE_MODEL || 'vo
             embeddingsUrl(apiKey),
             {
                 input,
-                model
+                model,
+                ...(inputType && { input_type: inputType })
             },
             {
                 headers: {

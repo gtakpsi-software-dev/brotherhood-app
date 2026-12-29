@@ -82,6 +82,7 @@ const board = handle('Loading the sorting board', async (req, res) => {
       now: new Date(),
       ...presentSorting(season),
       canEdit,
+      canWrite: req.permissions.has('rush.bidcom.write'),
       canReveal: req.permissions.has('rush.bidcom.manage'),
       revealed: reveal,
       cards,
@@ -100,6 +101,9 @@ const rankIn = async (season, rushee, column, beforeCode) => {
 
 const moveCard = handle('Moving card', async (req, res) => {
   const body = parse(sortingMove, req.body);
+  if (body.notes !== undefined && !req.permissions.has('rush.bidcom.write')) {
+    throw httpError(403, 'Only bid committee leads, scribes and chairs can write notes.');
+  }
   const season = req.season;
   const sorting = sortingOf(season);
   const code = anonCode.safeParse(req.params.code);
