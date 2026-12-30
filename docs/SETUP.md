@@ -158,8 +158,6 @@ npm run alumni:import -- /path/to/alumni.csv
 npm run alumni:import -- /path/to/alumni.csv --write
 ```
 
-See [alumni-data-mapping.md](./alumni-data-mapping.md) for how each column is cleaned and who can see it.
-
 ---
 
 ## 7. Logins (don’t commit these; share via secure channel)
