@@ -348,21 +348,24 @@ function CountList({ counts }) {
   ].filter((g) => rows(g.key).length);
   if (!groups.length) return <p className="text-sm text-muted">Nothing left to delete.</p>;
   return (
-    <div className="grid gap-4 sm:grid-cols-2">
-      {groups.map((g) => (
-        <div key={g.key}>
-          <p className="text-xs uppercase tracking-[0.12em] text-muted">{g.title}</p>
-          <dl className="mt-2 space-y-1 text-sm">
-            {rows(g.key).map(([name, n]) => (
-              <div key={name} className="flex justify-between gap-3">
-                <dt className="text-ink-soft">{LABELS[name] || name}</dt>
-                <dd className="tabular-nums text-ink">{n.toLocaleString()}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      ))}
-    </div>
+    <details className="rounded-2xl border border-line px-4 py-3">
+      <summary className="cursor-pointer text-sm text-ink">{plural(counts.total, "record")} to delete</summary>
+      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+        {groups.map((g) => (
+          <div key={g.key}>
+            <p className="text-xs uppercase tracking-[0.12em] text-muted">{g.title}</p>
+            <dl className="mt-2 space-y-1 text-sm">
+              {rows(g.key).map(([name, n]) => (
+                <div key={name} className="flex justify-between gap-3">
+                  <dt className="text-ink-soft">{LABELS[name] || name}</dt>
+                  <dd className="tabular-nums text-ink">{n.toLocaleString()}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }
 

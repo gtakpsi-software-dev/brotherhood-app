@@ -17,7 +17,7 @@ after(stop);
 beforeEach(async () => {
   await reset();
   await setRushAudience('everyone');
-  season = await liveSeason({ commentVisibility: 'afterOwn', sorting: { columns: undefined, tags: [], brothersCanView: true } });
+  season = await liveSeason({ commentVisibility: 'afterOwn', releases: { comments: new Date(), bidcom: new Date() }, sorting: { columns: undefined, tags: [], brothersCanView: true } });
   for (let i = 0; i < 5; i += 1) await register(season._id);
   admin = as(app, await makeUser('admin'));
   brother = as(app, await makeUser('brother'));
@@ -102,21 +102,18 @@ test('bid committee notes come latest stage first and leave out invite reasons',
   assert.deepEqual({ stage: present.stage, sections: present.sections }, notes.bidcom[0]);
 });
 
-test('afterOwn is bypassed for the rushee on the floor only', async () => {
-  const hidden = await brother.get(`/rushees/${id(3)}`);
-  assert.equal(hidden.status, 200, hidden.body.message);
-  assert.equal(hidden.body.data.othersHidden, true);
-  assert.equal(hidden.body.data.comments.length, 0);
-
+test('the vote screen shows comments exactly when the rushee page does', async () => {
   await floor(3);
   assert.equal((await notesOf()).comments.length, 2);
-  const stillHidden = (await brother.get(`/rushees/${id(3)}`)).body.data;
-  assert.equal(stillHidden.othersHidden, true);
-  assert.equal(stillHidden.comments.length, 0);
+  assert.equal((await brother.get(`/rushees/${id(3)}`)).body.data.comments.length, 2);
+
+  await admin.put(`/seasons/${season._id}/releases`, { comments: false });
+  assert.equal((await notesOf()).comments, null);
+  const hidden = (await brother.get(`/rushees/${id(3)}`)).body.data;
+  assert.deepEqual([hidden.othersHidden, hidden.comments], [true, []]);
 
   await admin.post('/vote/skip');
   assert.deepEqual(withoutStamp(await notesOf()), EMPTY);
-  assert.equal((await brother.get(`/rushees/${id(4)}`)).body.data.comments.length, 0);
 });
 
 test('nothing when nobody is on the floor or during the In cloud ballot', async () => {
@@ -129,6 +126,31 @@ test('nothing when nobody is on the floor or during the In cloud ballot', async 
   assert.deepEqual(withoutStamp(await notesOf()), EMPTY);
   await admin.post(`/vote/ballots/${res.body.data.ballot.id}/open`);
   assert.deepEqual(withoutStamp(await notesOf(admin)), EMPTY);
+});
+
+test('brothers and the projector only get what has been released; the runner always sees both, and a release shows up right away', async () => {
+  const release = (body) => admin.put(`/seasons/${season._id}/releases`, body);
+  await RushBidcomReview.create({ seasonId: season._id, rusheeId: rushees[3]._id, anonCode: rushees[3].anonCode, sections: { openWhyAkpsi: { value: 'Wants a community.', rev: 1 } } });
+  assert.equal((await release({ comments: false, bidcom: false })).status, 200);
+  await floor(3);
+  const hidden = await notesOf();
+  assert.deepEqual([hidden.floorId, hidden.bidcom, hidden.comments, hidden.scores], [id(3), null, null, null]);
+  assert.equal(/community|case discussion/.test(JSON.stringify((await brother.get('/vote/state')).body)), false);
+  const runner = await notesOf(admin);
+  assert.deepEqual([runner.comments.length, runner.bidcom.length], [2, 1]);
+  const screen = async () => (await admin.get('/vote/present')).body.data;
+  assert.deepEqual([(await screen()).hidden, (await screen()).sections], [true, []]);
+  assert.deepEqual((await admin.get('/vote/state')).body.data.released, { comments: false, bidcom: false });
+
+  await release({ bidcom: true });
+  const notes = await notesOf(brother, `?since=${hidden.stamp}`);
+  assert.deepEqual([notes.bidcom[0].sections[0].value, notes.comments, notes.scores], ['Wants a community.', null, null]);
+  assert.deepEqual([(await screen()).hidden, (await screen()).sections.length], [false, 1]);
+
+  await release({ comments: true });
+  assert.equal((await notesOf(brother, `?since=${notes.stamp}`)).comments.length, 2);
+  await release({ comments: false, bidcom: false });
+  assert.deepEqual((await notesOf()).comments, null);
 });
 
 test('pledges get 403', async () => {

@@ -3,6 +3,7 @@ const { User } = require('../models');
 const { savePhoto, discardPhoto, streamPhoto } = require('../utils/photoStore');
 const { photoUrl, validSignature, secondsLeft } = require('../utils/photoUrl');
 const { imageType } = require('../middleware/imageUpload');
+const { PHOTO_TYPE, cleanPhoto } = require('../utils/cleanPhoto');
 
 const RACE = 'Your photo changed in another tab. Refresh the page and try again.';
 
@@ -26,15 +27,15 @@ const unsetPhoto = async (userId) => {
 };
 
 const uploadPhoto = handle('Saving photo', async (req, res) => {
-  const type = req.file && imageType(req.file.buffer);
-  if (!type) return res.status(400).json({ error: true, message: 'Choose a JPEG, PNG, or WebP photo.' });
+  const photo = req.file && imageType(req.file.buffer) ? await cleanPhoto(req.file.buffer) : null;
+  if (!photo) return res.status(400).json({ error: true, message: 'Choose a JPEG, PNG, or WebP photo.' });
 
   const current = await User.findById(req.user.id).select('photo').lean();
   const oldId = current?.photo?.fileId;
-  const fileId = await savePhoto(req.file.buffer, type);
+  const fileId = await savePhoto(photo, PHOTO_TYPE);
   const saved = await User.findOneAndUpdate(
     { _id: req.user.id, 'photo.fileId': oldId || { $exists: false } },
-    { $set: { photo: { fileId, contentType: type, updatedAt: new Date() } } },
+    { $set: { photo: { fileId, contentType: PHOTO_TYPE, updatedAt: new Date() } } },
     { new: true, projection: { photo: 1 } }
   );
   if (!saved) {

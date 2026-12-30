@@ -81,7 +81,7 @@ Invites: bid committee marks rushees on the brother side (with an optional reaso
 
 ### Photos
 
-GridFS bucket `rushphotos`. JPEG, PNG or WebP by magic bytes, at most 400 KB (the site downscales to about 600 px JPEG first). Replacing deletes the old file.
+GridFS bucket `rushphotos`. JPEG, PNG or WebP by magic bytes, at most 400 KB (the site downscales to about 600 px JPEG first). The server re-encodes every photo to an upright JPEG of at most 1000 px, which drops location and camera details; anything it can't decode or over 16 megapixels is refused. Replacing deletes the old file.
 
 ### Internal to rush-public
 

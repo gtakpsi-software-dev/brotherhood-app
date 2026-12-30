@@ -13,7 +13,14 @@ const TTL_MS = 10000;
 
 const stamped = (notes) => ({ ...notes, stamp: crypto.createHash('sha1').update(JSON.stringify(notes)).digest('hex').slice(0, 16) });
 
-const NONE = stamped({ floorId: null, bidcom: [], comments: [], scores: null });
+const NONE = { floorId: null, bidcom: [], comments: [], scores: null };
+
+const released = (notes, season, runner) => {
+  if (!notes.floorId) return notes;
+  const comments = runner || Boolean(season.releases?.comments);
+  const bidcom = runner || Boolean(season.releases?.bidcom);
+  return { ...notes, bidcom: bidcom ? notes.bidcom : null, comments: comments ? notes.comments : null, scores: comments ? notes.scores : null };
+};
 
 const presentNote = (comment, names) => ({
   id: String(comment._id),
@@ -31,12 +38,12 @@ const buildNotes = async (season, rusheeId) => {
     RushComment.find({ seasonId: season._id, rusheeId }).sort({ createdAt: 1 }).lean(),
   ]);
   const names = await namesFor(comments.map((c) => c.authorId));
-  return stamped({
+  return {
     floorId: String(rusheeId),
     bidcom: review ? stageNotes(season, review) : [],
     comments: comments.map((c) => presentNote(c, names)),
     scores: scoreSummary(rubricOf(season), comments),
-  });
+  };
 };
 
 const onFloor = (state) => {
@@ -71,7 +78,8 @@ const createFloorNotesHandlers = (cache) => {
     if (!view) throw httpError(404, "Rush isn't live right now.");
     const { state } = view;
     const rusheeId = onFloor(state);
-    const notes = rusheeId ? await notesCache.get(req.season, rusheeId, state.version) : NONE;
+    const full = rusheeId ? await notesCache.get(req.season, rusheeId, state.version) : NONE;
+    const notes = stamped(released(full, req.season, req.permissions.has('rush.vote.run')));
     if (since && since === notes.stamp) return res.status(200).json({ error: false, data: { unchanged: true, stamp: notes.stamp } });
     res.status(200).json({ error: false, data: notes });
   });

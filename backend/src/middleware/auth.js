@@ -24,6 +24,8 @@ const cachedUser = async (id) => {
   return user;
 };
 
+const forgetSession = (id) => pollUsers.delete(String(id));
+
 const signIn = (lookup) => async (req, res, next) => {
   const header = req.headers.authorization || '';
   const decoded = header.startsWith('Bearer ') ? verifyToken(header.slice(7)) : null;
@@ -95,6 +97,7 @@ module.exports = {
   canPledgeEd,
   authenticate,
   authenticatePoll,
+  forgetSession,
   requireRole,
   isAdmin,
   isBrother,

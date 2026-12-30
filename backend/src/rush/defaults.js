@@ -84,7 +84,7 @@ const defaultRubric = () => ({
 
 const BLINDABLE = ['name', 'photo', 'pronouns', 'major', 'classYear'];
 
-const defaultBlindFields = () => ['name', 'photo', 'major', 'classYear'];
+const defaultBlindFields = () => [...BLINDABLE];
 
 const BIDCOM_STAGES = [
   { key: 'open', label: 'Open nights' },

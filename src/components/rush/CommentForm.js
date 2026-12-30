@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircleIcon } from "@heroicons/react/24/solid";
 import { rushAPI } from "@/lib/api";
+import { blindWords, quoted } from "@/lib/blindWords";
 import { errorMessage } from "@/lib/feedbackFormat";
 import Button from "@/components/ui/Button";
 import { Label, Textarea } from "@/components/ui/Field";
@@ -58,7 +59,7 @@ function PostedCard({ night }) {
   );
 }
 
-export default function CommentForm({ season, night, rusheeId, firstName, existing, onSaved, flag = null }) {
+export default function CommentForm({ season, night, rusheeId, firstName, lastName, existing, onSaved, flag = null }) {
   const { rubric } = season;
   const key = draftKey(season.id, rusheeId, night.id);
   const writing = !existing || Boolean(flag);
@@ -78,6 +79,8 @@ export default function CommentForm({ season, night, rusheeId, firstName, existi
   };
   const rate = (category, value) => update({ ratings: { ...form.ratings, [category]: value } });
 
+  const swapped = season.swapped || [];
+  const caught = blindWords(form.text, { names: swapped.includes("name") ? [firstName, lastName] : [], pronouns: swapped.includes("pronouns") });
   const left = missing(rubric, form);
   const ready = left === 0 && form.text.trim().length > 0;
   let hint = flag ? "You can't edit it again after this." : "You can't edit it after you post.";
@@ -142,6 +145,11 @@ export default function CommentForm({ season, night, rusheeId, firstName, existi
             placeholder="Conversations, impressions, anything bid committee should know."
             disabled={busy}
           />
+          {caught.length > 0 && (
+            <p className="mt-2 text-xs text-gold-deep" role="status">
+              Bid committee reads this blind, so {quoted(caught)} will be swapped out. Try &ldquo;they&rdquo; so it reads the way you mean it.
+            </p>
+          )}
         </div>
       </div>
       <div className="sticky bottom-0 z-20 rounded-b-[28px] border-t border-line bg-paper/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:px-6">

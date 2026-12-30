@@ -4,14 +4,7 @@ const panel = "rounded-[28px] border border-line bg-paper p-4 sm:p-5";
 const heading = "font-display text-sm uppercase tracking-[0.18em] text-ink";
 
 export default function PisReview({ pis, season }) {
-  if (!pis) {
-    return (
-      <section className={`${panel} space-y-1`}>
-        <h2 className={heading}>PIS</h2>
-        <p className="text-sm text-muted">Not scheduled.</p>
-      </section>
-    );
-  }
+  if (!pis) return null;
   const status = PIS_STATUS[pis.status] || PIS_STATUS.scheduled;
   return (
     <section className={`${panel} space-y-4`}>

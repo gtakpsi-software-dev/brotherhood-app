@@ -110,7 +110,7 @@ function GroupEditor({ n, group, other, committee, people, names, onChange, disa
           {group.standbyIds.map((id) => (
             <li key={id} className="inline-flex items-center gap-1 rounded-full border border-gold/50 bg-gold-soft py-1 pl-3 pr-1 text-sm text-gold-deep">
               {names.get(id) || "A brother"} · standby
-              <button type="button" onClick={() => dropStandby(id)} disabled={disabled} aria-label={`Remove ${names.get(id) || "standby"}`} className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-paper">
+              <button type="button" onClick={() => dropStandby(id)} disabled={disabled} aria-label={`Remove ${names.get(id) || "standby"}`} className="hit flex h-9 w-9 items-center justify-center rounded-full hover:bg-paper">
                 <XMarkIcon className="h-4 w-4" aria-hidden />
               </button>
             </li>
@@ -118,21 +118,25 @@ function GroupEditor({ n, group, other, committee, people, names, onChange, disa
         </ul>
       )}
       {people.length > 0 && <StandbyPicker id={`standby-${n}`} people={people} taken={taken} disabled={disabled} onAdd={(id) => onChange({ ...group, standbyIds: [...group.standbyIds, id] })} />}
-      <div className="flex flex-wrap items-center gap-2">
-        <label htmlFor={`lead-${n}`} className="text-sm text-ink-soft">Lead</label>
-        <PillSelect id={`lead-${n}`} value={group.leadId} onChange={(e) => setLead(e.target.value)} disabled={disabled || !inGroup.length}>
-          <option value="">Pick a lead</option>
-          {inGroup.map((id) => (
-            <option key={id} value={id}>{names.get(id) || "A brother"}</option>
-          ))}
-        </PillSelect>
-        <label htmlFor={`scribe-${n}`} className="ml-2 text-sm text-ink-soft">Scribe</label>
-        <PillSelect id={`scribe-${n}`} value={group.scribeId} onChange={(e) => onChange({ ...group, scribeId: e.target.value })} disabled={disabled || !group.leadId}>
-          <option value="">Same as lead</option>
-          {inGroup.filter((id) => id !== group.leadId).map((id) => (
-            <option key={id} value={id}>{names.get(id) || "A brother"}</option>
-          ))}
-        </PillSelect>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <span className="inline-flex items-center gap-2">
+          <label htmlFor={`lead-${n}`} className="text-sm text-ink-soft">Lead</label>
+          <PillSelect id={`lead-${n}`} value={group.leadId} onChange={(e) => setLead(e.target.value)} disabled={disabled || !inGroup.length}>
+            <option value="">Pick a lead</option>
+            {inGroup.map((id) => (
+              <option key={id} value={id}>{names.get(id) || "A brother"}</option>
+            ))}
+          </PillSelect>
+        </span>
+        <span className="inline-flex items-center gap-2">
+          <label htmlFor={`scribe-${n}`} className="text-sm text-ink-soft">Scribe</label>
+          <PillSelect id={`scribe-${n}`} value={group.scribeId} onChange={(e) => onChange({ ...group, scribeId: e.target.value })} disabled={disabled || !group.leadId}>
+            <option value="">Same as lead</option>
+            {inGroup.filter((id) => id !== group.leadId).map((id) => (
+              <option key={id} value={id}>{names.get(id) || "A brother"}</option>
+            ))}
+          </PillSelect>
+        </span>
       </div>
       <p className="text-xs text-muted">The lead and scribe write the notes and mark invites. Everyone else in the group reads along.</p>
     </section>

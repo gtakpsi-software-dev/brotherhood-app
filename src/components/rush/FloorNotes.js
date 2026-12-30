@@ -11,7 +11,7 @@ const empty = "text-sm text-muted";
 
 const sectionCount = (notes) => notes.bidcom.reduce((n, group) => n + group.sections.length, 0);
 
-function Bidcom({ notes }) {
+export function Bidcom({ notes }) {
   if (!notes.bidcom.length) return <p className={empty}>No bid committee notes for this rushee yet.</p>;
   return (
     <div className="space-y-6">
@@ -54,32 +54,37 @@ function Fold({ heading, children, className = "" }) {
 export function NotesStack({ season, notes, className = "" }) {
   return (
     <div className={`space-y-3 ${className}`}>
-      <Fold heading={`Bid committee notes${sectionCount(notes) ? ` (${sectionCount(notes)})` : ""}`}>
-        <Bidcom notes={notes} />
-      </Fold>
-      <Fold heading={`Comments (${notes.comments.length})`}>
-        <Comments season={season} notes={notes} />
-      </Fold>
+      {notes.bidcom && (
+        <Fold heading={`Bid committee notes${sectionCount(notes) ? ` (${sectionCount(notes)})` : ""}`}>
+          <Bidcom notes={notes} />
+        </Fold>
+      )}
+      {notes.comments && (
+        <Fold heading={`Comments (${notes.comments.length})`}>
+          <Comments season={season} notes={notes} />
+        </Fold>
+      )}
     </div>
   );
 }
 
 function Tabs({ season, notes, bodyClassName = "" }) {
-  const [tab, setTab] = useState("bidcom");
   const tabs = [
-    { key: "bidcom", label: "Bid committee notes" },
-    { key: "comments", label: `Comments (${notes.comments.length})` },
-  ];
+    notes.bidcom && { key: "bidcom", label: "Bid committee notes" },
+    notes.comments && { key: "comments", label: `Comments (${notes.comments.length})` },
+  ].filter(Boolean);
+  const [picked, setPicked] = useState("bidcom");
+  const tab = tabs.some((t) => t.key === picked) ? picked : tabs[0].key;
   return (
     <div className="flex min-h-0 flex-col">
-      <div role="tablist" aria-label="Notes" className="grid shrink-0 grid-cols-2 gap-1 rounded-full bg-mist p-1">
+      <div role="tablist" aria-label="Notes" className={`grid shrink-0 gap-1 rounded-full bg-mist p-1 ${tabs.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
         {tabs.map((t) => (
           <button
             key={t.key}
             type="button"
             role="tab"
             aria-selected={tab === t.key}
-            onClick={() => setTab(t.key)}
+            onClick={() => setPicked(t.key)}
             className={`min-h-10 truncate rounded-full px-3 text-sm transition-colors ${tab === t.key ? "bg-navy text-paper shadow" : "text-ink-soft hover:text-ink"}`}
           >
             {t.label}

@@ -90,7 +90,7 @@ function useReview(code, roomStage) {
   return { review, now, error, apply, patch };
 }
 
-function ReviewPanel({ season, code, room, onRoom }) {
+function ReviewPanel({ season, code, room, blind, onRoom }) {
   const { review, now, error, apply, patch } = useReview(code, room?.stage);
   if (!review) return error ? <Notice tone="error">{error}</Notice> : <Spinner />;
   const canWrite = Boolean(room?.canWrite);
@@ -100,7 +100,7 @@ function ReviewPanel({ season, code, room, onRoom }) {
   return (
     <div className="space-y-4">
       <RoomControls season={season} code={code} room={room} onRoom={onRoom} />
-      <StageSummary season={season} code={code} review={review} now={now} error={error} canWrite={canWrite} onReview={apply} onInvites={(invites) => patch({ invites })} />
+      <StageSummary season={season} code={code} review={review} now={now} error={error} canWrite={canWrite} blind={blind} onReview={apply} onInvites={(invites) => patch({ invites })} />
       {missing.length > 0 && <InviteCard code={code} invites={review.invites} canWrite={canWrite} stages={missing} onSaved={(saved) => patch({ invites: saved.invites })} />}
     </div>
   );
@@ -128,12 +128,17 @@ function CommentCard({ season, comment, onFlag, onDismiss, busy }) {
   const open = comment.flags.some((f) => f.status === "open");
   return (
     <li className="space-y-2.5 rounded-[24px] border border-line bg-paper p-4">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <p className="min-w-0 truncate font-semibold text-ink">{comment.author.name}</p>
-        <p className="shrink-0 text-xs text-muted">
+        <div className="flex shrink-0 items-center gap-1 text-xs text-muted">
           {whenIn(season, comment.editedAt || comment.createdAt)}
           {comment.editedAt && " · edited"}
-        </p>
+          {!open && (
+            <button type="button" onClick={() => onFlag(comment)} aria-label={`Flag ${comment.author.name}'s comment`} title="Flag this comment" className="hit -my-2 -mr-2 flex h-9 w-9 items-center justify-center rounded-full text-ink-soft hover:bg-mist">
+              <FlagIcon className="h-4 w-4" aria-hidden />
+            </button>
+          )}
+        </div>
       </div>
       <RatingChips rubric={season.rubric} ratings={comment.ratings} />
       <p className="whitespace-pre-line break-words text-[0.95rem] leading-relaxed text-ink-soft">{comment.text}</p>
@@ -144,14 +149,6 @@ function CommentCard({ season, comment, onFlag, onDismiss, busy }) {
           ))}
         </ul>
       )}
-      {!open && (
-        <div className="flex justify-end">
-          <button type="button" onClick={() => onFlag(comment)} className="hit inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-sm text-ink-soft hover:bg-mist">
-            <FlagIcon className="h-4 w-4" aria-hidden />
-            Flag
-          </button>
-        </div>
-      )}
     </li>
   );
 }
@@ -160,6 +157,10 @@ function Comments({ season, data, setData }) {
   const [flagging, setFlagging] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+
+  const countOf = (night) => data.comments.filter((c) => c.nightId === night.id).length;
+  const shown = data.nights.filter((n) => n.visible && countOf(n));
+  const locked = data.nights.filter((n) => !n.visible);
 
   const patchComment = (commentId, change) =>
     setData((current) => ({ ...current, comments: current.comments.map((c) => (c.id === commentId ? change(c) : c)) }));
@@ -187,37 +188,39 @@ function Comments({ season, data, setData }) {
 
   return (
     <section className="space-y-5">
-      <h2 className={heading}>Comments</h2>
+      <div>
+        <h2 className={heading}>Comments</h2>
+        {data.cleaned && <p className="mt-1 text-xs text-muted">Names and pronouns are swapped out while this is blind.</p>}
+      </div>
       <Notice tone="error">{error}</Notice>
-      {data.nights.map((night) => {
+      {shown.map((night) => {
         const items = data.comments.filter((c) => c.nightId === night.id);
         return (
           <div key={night.id} className="space-y-2.5">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h3 className="font-display text-xs uppercase tracking-[0.18em] text-muted">
-                {night.name} · {night.visible ? items.length : "not released"}
+                {night.name} · {items.length}
               </h3>
-              {night.visible && items.length > 0 && <RatingChips rubric={season.rubric} ratings={data.nightAverages[night.id]} />}
+              {shown.length > 1 && <RatingChips rubric={season.rubric} ratings={data.nightAverages[night.id]} />}
             </div>
-            {!night.visible && <p className="text-sm text-muted">Comments show here once an admin releases {night.name} to bid committee.</p>}
-            {night.visible && !items.length && <p className="text-sm text-muted">No comments.</p>}
-            {items.length > 0 && (
-              <ul className="space-y-2.5">
-                {items.map((c) => (
-                  <CommentCard key={c.id} season={season} comment={c} onFlag={setFlagging} onDismiss={dismiss} busy={busy} />
-                ))}
-              </ul>
-            )}
+            <ul className="space-y-2.5">
+              {items.map((c) => (
+                <CommentCard key={c.id} season={season} comment={c} onFlag={setFlagging} onDismiss={dismiss} busy={busy} />
+              ))}
+            </ul>
           </div>
         );
       })}
+      {!shown.length && <p className="text-sm text-muted">No comments to read yet.</p>}
+      {locked.length > 0 && <p className="text-sm text-muted">Not released to bid committee yet: {locked.map((n) => n.name).join(", ")}.</p>}
       {flagging && <FlagModal comment={flagging} onClose={() => setFlagging(null)} onFlagged={flagged} />}
     </section>
   );
 }
 
-function Header({ season, data, showNames, onToggleNames }) {
+function Header({ season, data, stage, showNames, onToggleNames }) {
   const { rushee } = data;
+  const eligible = { ...data.eligible, pis: stage === "open" || data.eligible.pis };
   const named = displayName(rushee) !== rushee.code;
   return (
     <section className={`${panel} space-y-4`}>
@@ -229,7 +232,7 @@ function Header({ season, data, showNames, onToggleNames }) {
           {facts(rushee) && <p className="mt-0.5 text-sm text-muted">{facts(rushee)}</p>}
           <div className="mt-2 flex flex-wrap gap-1.5">
             <p className="inline-flex rounded-full bg-navy px-3 py-1 text-xs text-paper">{columnLabel(data.columns, data.column)}</p>
-            <IneligibleChip eligible={data.eligible} />
+            <IneligibleChip eligible={eligible} />
           </div>
         </div>
         {data.canReveal && (
@@ -300,12 +303,12 @@ function Review({ live }) {
         <ChevronLeftIcon className="h-4 w-4" aria-hidden />
         Back to bid committee
       </Link>
-      <div className="mt-2 grid gap-5 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start lg:gap-6">
+      <div className="mt-2 grid grid-cols-1 gap-5 lg:grid-cols-2 lg:grid-rows-[auto_1fr] lg:items-start lg:gap-6">
         <div className="lg:col-start-1 lg:row-start-1">
-          <Header season={season} data={data} showNames={showNames} onToggleNames={toggleNames} />
+          <Header season={season} data={data} stage={room?.stage} showNames={showNames} onToggleNames={toggleNames} />
         </div>
         <div className="lg:sticky lg:top-[calc(var(--header-h)+1.5rem)] lg:col-start-2 lg:row-span-2 lg:row-start-1">
-          <ReviewPanel season={season} code={data.rushee.code} room={room} onRoom={apply} />
+          <ReviewPanel season={season} code={data.rushee.code} room={room} blind={(season.swapped || []).includes("pronouns")} onRoom={apply} />
         </div>
         <div className="space-y-5 lg:col-start-1 lg:row-start-2">
           <CriteriaCard seasonId={season.id} criteria={data.criteria} canEdit={data.canEditCriteria} />

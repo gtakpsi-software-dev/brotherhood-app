@@ -15,14 +15,16 @@ export default function RoomControls({ season, code, room, onRoom }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState("");
 
-  if (!room?.meeting) return null;
   const done = discussedFor(room, code);
+  if (!room?.meeting || (!done && !room.canMark)) return null;
   const acting = room.myGroup || group || room.meeting.groups[0]?.n;
   const pickGroup = room.canManage && !room.myGroup && room.meeting.groups.length > 1;
   const openVote = room.votes.find((v) => v.status === "open" && v.group === acting);
   const canUndo = done && (room.canManage || (room.isLead && room.myGroup === done.group));
   const mine = groupOf(room, room.myGroup);
   const kinds = kindsFor(room);
+  const actingGroup = groupOf(room, acting);
+  const lead = actingGroup?.lead;
 
   const run = async (key, call, fallback) => {
     setBusy(key);
@@ -39,7 +41,7 @@ export default function RoomControls({ season, code, room, onRoom }) {
     }
   };
 
-  const start = (kind) => run(kind, () => rushAPI.startQuickVote({ code, kind, ...(pickGroup && { group: acting }) }), "Couldn't start the vote.");
+  const start = (kind) => run(kind, () => rushAPI.startQuickVote({ code, kind }), "Couldn't start the vote.");
 
   return (
     <section className="space-y-3 rounded-[28px] border border-navy/15 bg-paper p-4 sm:p-5">
@@ -47,7 +49,7 @@ export default function RoomControls({ season, code, room, onRoom }) {
         <h2 className="font-display text-sm uppercase tracking-[0.18em] text-ink">Tonight · {room.stages?.find((s) => s.key === room.stage)?.label || room.stage}</h2>
         <span className="text-xs text-muted">{mine ? `${mine.label}${mine.room ? ` · ${mine.room}` : ""}` : "Not in a group"}</span>
       </div>
-      {done ? (
+      {done && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-success/30 bg-success/10 px-3 py-2">
           <p className="flex items-center gap-1.5 text-sm text-success">
             <CheckCircleIcon className="h-4 w-4" aria-hidden />
@@ -59,10 +61,8 @@ export default function RoomControls({ season, code, room, onRoom }) {
             </button>
           )}
         </div>
-      ) : (
-        <p className="text-sm text-muted">Not discussed tonight yet.</p>
       )}
-      {room.canStart && (
+      {room.canMark && (
         <div className="space-y-3 border-t border-line pt-3">
           {pickGroup && (
             <div className="flex items-center gap-2">
@@ -79,7 +79,7 @@ export default function RoomControls({ season, code, room, onRoom }) {
               Voting on {openVote.code}: {voteHeading(openVote)} · {openVote.votesIn} of {openVote.eligible} in
             </p>
           ) : (
-            kinds.length > 0 && (
+            room.canStart && kinds.length > 0 && (
               <>
                 <p className="text-xs uppercase tracking-[0.12em] text-muted">Start a blind vote</p>
                 <div className={`grid gap-2 ${kinds.length > 1 ? "grid-cols-2" : "grid-cols-1"}`}>
@@ -96,9 +96,13 @@ export default function RoomControls({ season, code, room, onRoom }) {
                     </button>
                   ))}
                 </div>
-                <p className="text-xs text-muted">Anything else goes in the summary&rsquo;s Other section.</p>
               </>
             )
+          )}
+          {!room.canStart && !openVote && lead && (
+            <p className="text-sm text-muted">
+              {lead.name} leads {actingGroup.label}, so they start its votes.
+            </p>
           )}
           {!done && (
             <Button size="sm" className="w-full" disabled={Boolean(busy) || Boolean(openVote && openVote.code === code)} onClick={() => run("done", () => rushAPI.markDiscussed(code, pickGroup ? acting : undefined), "Couldn't mark discussed.")}>

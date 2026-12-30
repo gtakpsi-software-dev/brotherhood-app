@@ -3,12 +3,12 @@
 import { useState } from "react";
 import { rushAPI } from "@/lib/api";
 import { errorMessage } from "@/lib/feedbackFormat";
-import Button from "@/components/ui/Button";
 import { Label, Select } from "@/components/ui/Field";
-import Notice from "@/components/ui/Notice";
 import { TAG_COLORS } from "./bidcomText";
 import LabelListEditor, { toItems, withKeys } from "./LabelListEditor";
-import { card, keyFor, sectionTitle, upperKey } from "./seasonText";
+import Fold from "./Fold";
+import SaveBar from "./SaveBar";
+import { card, keyFor, upperKey } from "./seasonText";
 
 const COLORS = Object.keys(TAG_COLORS);
 
@@ -32,16 +32,19 @@ export default function SortingTab({ season, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const sorting = {
+    columns: withKeys(columns, upperKey),
+    tags: withKeys(tags, keyFor, (t) => ({ color: t.color })),
+    brothersCanView,
+  };
+  const [saved] = useState(() => JSON.stringify(sorting));
+  const dirty = JSON.stringify(sorting) !== saved;
+
   const submit = async (event) => {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
-      const sorting = {
-        columns: withKeys(columns, upperKey),
-        tags: withKeys(tags, keyFor, (t) => ({ color: t.color })),
-        brothersCanView,
-      };
       const { data } = await rushAPI.updateSeason(season.id, { sorting });
       onSaved(data.data, "Saved the sorting board settings.");
     } catch (err) {
@@ -51,43 +54,41 @@ export default function SortingTab({ season, onSaved }) {
   };
 
   return (
-    <form onSubmit={submit} className={`${card} space-y-8`}>
-      <section className="space-y-3">
-        <div>
-          <h3 className={sectionTitle}>Columns</h3>
-          <p className="mt-1 text-xs text-muted">New rushees land in the first column. Keys never change once saved, so renaming is safe. A column with cards in it can&apos;t be removed.</p>
+    <form onSubmit={submit} className={`${card} space-y-6`}>
+      <Fold title="Sorting board" summary={`${columns.map((c) => c.label || "New column").join(", ")}${tags.length ? ` · ${tags.length} ${tags.length === 1 ? "tag" : "tags"}` : ""}`} help="Columns, card tags and who can look." disabled={busy}>
+        <div className="space-y-8">
+          <section className="space-y-3">
+            <div>
+              <h4 className="text-sm font-semibold text-ink">Columns</h4>
+              <p className="text-xs text-muted">New rushees land in the first column. A column with cards in it can&apos;t be removed.</p>
+            </div>
+            <LabelListEditor idPrefix="column" noun="Column" items={columns} onChange={setColumns} min={2} max={12} maxLength={40} disabled={busy} />
+          </section>
+          <section className="space-y-3">
+            <div>
+              <h4 className="text-sm font-semibold text-ink">Tags</h4>
+              <p className="text-xs text-muted">Bid committee can put these on cards, like &ldquo;Legacy&rdquo; or &ldquo;Needs PIS follow-up&rdquo;.</p>
+            </div>
+            <LabelListEditor
+              idPrefix="tag"
+              noun="Tag"
+              items={tags}
+              onChange={setTags}
+              min={0}
+              max={20}
+              maxLength={30}
+              disabled={busy}
+              fresh={{ color: "gray" }}
+              extra={(item, update) => <ColorPick item={item} update={update} disabled={busy} />}
+            />
+          </section>
+          <label className="flex min-h-11 items-center gap-3 text-sm text-ink">
+            <input type="checkbox" checked={brothersCanView} onChange={(e) => setBrothersCanView(e.target.checked)} disabled={busy} className="h-5 w-5 shrink-0 accent-navy" />
+            Every brother can look at the board. They can&apos;t move cards or see notes.
+          </label>
         </div>
-        <LabelListEditor idPrefix="column" noun="Column" items={columns} onChange={setColumns} min={2} max={12} maxLength={40} disabled={busy} />
-      </section>
-      <section className="space-y-3">
-        <div>
-          <h3 className={sectionTitle}>Tags</h3>
-          <p className="mt-1 text-xs text-muted">Bid committee can put these on cards, like &ldquo;Legacy&rdquo; or &ldquo;Needs PIS follow-up&rdquo;.</p>
-        </div>
-        <LabelListEditor
-          idPrefix="tag"
-          noun="Tag"
-          items={tags}
-          onChange={setTags}
-          min={0}
-          max={20}
-          maxLength={30}
-          disabled={busy}
-          fresh={{ color: "gray" }}
-          extra={(item, update) => <ColorPick item={item} update={update} disabled={busy} />}
-        />
-      </section>
-      <section className="space-y-2">
-        <h3 className={sectionTitle}>Who sees the board</h3>
-        <label className="flex min-h-11 items-center gap-3 text-sm text-ink">
-          <input type="checkbox" checked={brothersCanView} onChange={(e) => setBrothersCanView(e.target.checked)} disabled={busy} className="h-5 w-5 accent-navy" />
-          Every brother can see a read-only board (blind fields stay hidden, notes stay with bid committee)
-        </label>
-      </section>
-      <Notice tone="error">{error}</Notice>
-      <div className="flex justify-end">
-        <Button type="submit" disabled={busy}>{busy ? "Saving..." : "Save board settings"}</Button>
-      </div>
+      </Fold>
+      {(dirty || busy || error) && <SaveBar label="Save board" busy={busy} dirty={dirty} error={error} />}
     </form>
   );
 }

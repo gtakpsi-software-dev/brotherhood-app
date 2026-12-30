@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDownIcon } from "@heroicons/react/24/outline";
 import Notice from "@/components/ui/Notice";
 import InviteMark, { InviteChip, InviteRead } from "./InviteMark";
 import SummarySection from "./SummarySection";
@@ -28,9 +29,11 @@ function InviteSection({ code, section, invites, canWrite, onInvites }) {
   );
 }
 
+const typingIn = (section, now) => Boolean(section.holder) && new Date(section.holder.until).getTime() > now;
+
 function ReadSection({ section, now }) {
   const { holder, updatedBy } = section;
-  const typing = holder && new Date(holder.until).getTime() > now;
+  const typing = typingIn(section, now);
   return (
     <div className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-3">
@@ -82,12 +85,10 @@ function Earlier({ season, stage, review }) {
   const results = review.quickResults.filter((r) => r.stage === stage.key).reverse();
   const empty = !notes.length && !invites.length && !results.length;
   return (
-    <details open className="group rounded-[22px] border border-line bg-mist/50 px-3 py-2.5 sm:px-4">
+    <details className="group rounded-[22px] border border-line bg-mist/50 px-3 py-2.5 sm:px-4">
       <summary className="flex min-h-9 cursor-pointer list-none items-center justify-between gap-3">
         <span className={label}>{stage.label} notes</span>
-        <span className="text-xs text-muted">
-          Read only<span className="group-open:hidden"> · show</span>
-        </span>
+        <ChevronDownIcon className="h-4 w-4 text-muted transition-transform group-open:rotate-180" aria-hidden />
       </summary>
       <div className="space-y-3 pb-1.5 pt-2">
         {empty && <p className="text-sm text-muted">No notes from this stage.</p>}
@@ -126,18 +127,25 @@ function Earlier({ season, stage, review }) {
   );
 }
 
-export default function StageSummary({ season, code, review, now, error, canWrite, onReview, onInvites }) {
+export default function StageSummary({ season, code, review, now, error, canWrite, blind, onReview, onInvites }) {
   const stage = review.currentStage;
   const current = review.stages.find((s) => s.key === stage);
   const earlier = review.stages.filter((s) => s.key !== stage);
   const sections = review.sections.filter((s) => s.stage === stage && (!s.invite || s.invite === review.stageInvite));
   const results = review.quickResults.filter((r) => r.stage === stage).reverse();
+  const blank = canWrite ? [] : sections.filter((s) => !s.invite && !s.value.trim() && !typingIn(s, now));
+  const shown = sections.filter((s) => !blank.includes(s));
 
   return (
     <section className="space-y-5 rounded-[28px] border border-line bg-paper p-4 sm:p-5">
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className={heading}>Shared summary</h2>
-        <span className="text-right text-xs text-muted">{canWrite ? "Live" : "Live · only leads and scribes write"}</span>
+      <div>
+        <div className="flex items-baseline justify-between gap-3">
+          <h2 className={heading}>{current?.label || stage} notes</h2>
+          <span className="shrink-0 text-xs text-muted">
+            {filled(review.sections, stage)} of {written(review.sections, stage)} written
+          </span>
+        </div>
+        <p className="mt-1 text-xs text-muted">{canWrite ? "Saves as you type. One person types in a section at a time." : "Only leads and scribes write. This updates live."}</p>
       </div>
       {earlier.length > 0 && (
         <div className="space-y-2">
@@ -146,23 +154,18 @@ export default function StageSummary({ season, code, review, now, error, canWrit
           ))}
         </div>
       )}
-      <div className="flex items-baseline justify-between gap-3 border-b border-line pb-2">
-        <p className="font-display text-base uppercase tracking-[0.12em] text-navy">{current?.label || stage}</p>
-        <span className="text-xs text-muted">
-          {filled(review.sections, stage)} of {written(review.sections, stage)} written · tonight
-        </span>
-      </div>
       <Notice tone="error">{error}</Notice>
       {sections.length ? (
-        sections.map((section) => {
+        shown.map((section) => {
           if (section.invite) return <InviteSection key={section.key} code={code} section={section} invites={review.invites} canWrite={canWrite} onInvites={onInvites} />;
           if (section.retired) return <Retired key={section.key} section={section} />;
           if (!canWrite) return <ReadSection key={section.key} section={section} now={now} />;
-          return <SummarySection key={section.key} code={code} section={section} now={now} onReview={onReview} />;
+          return <SummarySection key={section.key} code={code} section={section} now={now} onReview={onReview} blind={blind} />;
         })
       ) : (
         <p className="text-sm text-muted">No sections for this stage. Admins can add them in rush admin.</p>
       )}
+      {blank.length > 0 && <p className="text-sm text-muted">Nothing yet for {blank.map((s) => s.label).join(", ")}.</p>}
       <Results season={season} results={results} />
     </section>
   );

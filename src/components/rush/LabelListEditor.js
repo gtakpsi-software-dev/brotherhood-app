@@ -39,7 +39,7 @@ export default function LabelListEditor({ idPrefix, noun, items, onChange, min =
           return (
             <li key={item.uid} className="flex flex-wrap items-end gap-2 rounded-[22px] border border-line bg-mist/50 p-3 sm:flex-nowrap">
               <div className="min-w-0 flex-1 basis-48">
-                <Label htmlFor={`${idPrefix}-${item.uid}`} hint={item.saved ? `Key: ${item.key}` : "New"}>{noun} {index + 1}</Label>
+                <Label htmlFor={`${idPrefix}-${item.uid}`} hint={item.saved ? undefined : "New"}>{noun} {index + 1}</Label>
                 <Input id={`${idPrefix}-${item.uid}`} value={item.label} onChange={(e) => update(item.uid, { label: e.target.value })} maxLength={maxLength} required disabled={disabled} />
               </div>
               {extra && extra(item, (changes) => update(item.uid, changes))}

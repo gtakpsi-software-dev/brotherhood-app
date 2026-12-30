@@ -28,7 +28,7 @@ export default function MemberPicker({ id, label, hint, people, value, onChange,
                 type="button"
                 onClick={() => onChange(value.filter((v) => v !== personId))}
                 disabled={disabled}
-                className="flex h-7 w-7 items-center justify-center rounded-full text-muted hover:bg-paper"
+                className="hit -my-0.5 flex h-9 w-9 items-center justify-center rounded-full text-muted hover:bg-paper"
                 aria-label={`Remove ${byId.has(personId) ? nameOf(byId.get(personId)) : "person"}`}
               >
                 <XMarkIcon className="h-4 w-4" aria-hidden />

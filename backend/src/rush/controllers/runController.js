@@ -19,6 +19,7 @@ const DUPLICATE_KEY = 11000;
 const LOG_MAX = 200;
 const UNDO_MS = 15000;
 const BUSY = 'Finish the current vote first.';
+const FINALIZED = 'Outcomes are already saved.';
 const REVEALED = 'The reveal has started, so bid motions are over.';
 const TIMER_REFUSED = { start: 'The timer has already started.', pause: "The timer isn't running.", resume: "The timer isn't paused.", set: 'Pause the timer before typing a time.' };
 
@@ -135,6 +136,14 @@ const seal = async (season, ballot, userId) => {
   await RushSeason.updateOne({ _id: season._id, currentBallotId: ballot._id }, { $set: { currentBallotId: null } });
   await bumpVote(season._id, { $set: { lastBallotId: ballot._id, ...(ballot.kind === 'bid' && { floorRusheeId: null }) } });
   return { ...ballot, result };
+};
+
+const dropFailedInCloud = async (season) => {
+  const failed = await RushBallot.findOne({ seasonId: season._id, kind: 'inCloud', status: 'closed', 'result.passed': false }).select('_id').lean();
+  if (!failed) return;
+  await RushVote.deleteMany({ ballotId: failed._id });
+  await RushBallot.deleteOne({ _id: failed._id });
+  if (season.reveal?.shown) await RushSeason.updateOne({ _id: season._id }, { $set: { 'reveal.shown': false } });
 };
 
 const queueCard = ({ rushee, registration }) => ({ ...presentFloor({ rushee, registration }), rank: rushee.sort?.rank || '' });
@@ -262,8 +271,10 @@ const createRunHandlers = (cache) => {
     const season = await RushSeason.findById(req.season._id).lean();
     if (season.currentBallotId) throw httpError(409, BUSY);
     if (body.kind === 'bid' && season.revealStartedAt) throw httpError(409, REVEALED);
+    if (body.kind === 'inCloud' && season.votingFinalizedAt) throw httpError(409, FINALIZED);
     const voting = votingOf(season);
     const { defaultThreshold, ...motion } = await subjectFor(season, body);
+    if (body.kind === 'inCloud' && season.revealStartedAt) await dropFailedInCloud(season);
     let ballot;
     try {
       ballot = await RushBallot.create({

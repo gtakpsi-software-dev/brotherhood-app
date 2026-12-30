@@ -1,5 +1,5 @@
-const { commentWindow, rubricOf, visibilityOf } = require('./windows');
-const { blindOf } = require('./blind');
+const { commentWindow, rubricOf, visibilityOf, brotherVisibility } = require('./windows');
+const { blindOf, hiddenOf } = require('./blind');
 const { sectionsOf, criteriaOf } = require('./sections');
 const { sortingOf } = require('./board');
 const { votingOf } = require('./voting');
@@ -46,6 +46,12 @@ const presentSorting = (season) => {
   };
 };
 
+const presentReleases = (season) => ({
+  names: season.releases?.names || null,
+  comments: season.releases?.comments || null,
+  bidcom: season.releases?.bidcom || null,
+});
+
 const presentSeason = (season) => ({
   id: season._id,
   name: season.name,
@@ -68,6 +74,7 @@ const presentSeason = (season) => ({
   contactEmail: season.contactEmail || '',
   rubric: presentRubric(rubricOf(season)),
   commentVisibility: visibilityOf(season),
+  releases: presentReleases(season),
   bidCommittee: (season.bidCommittee || []).map(String),
   blindFields: blindOf(season),
   bidcomSections: sectionsOf(season).map((s) => ({ key: s.key, label: s.label, stage: s.stage, ...(s.invite && { invite: s.invite }) })),
@@ -163,7 +170,9 @@ const presentLiveSeason = (season) => ({
   timezone: season.timezone,
   nights: rushNights(season).map((n) => ({ ...presentLiveNight(n), kind: nightKind(n) })),
   rubric: presentRubric(rubricOf(season)),
-  commentVisibility: visibilityOf(season),
+  commentVisibility: brotherVisibility(season),
+  releases: presentReleases(season),
+  swapped: ['name', 'pronouns'].filter((key) => hiddenOf(season).includes(key)),
 });
 
 const BROTHER_FIELDS = 'firstName lastName pronouns major classYear photo.fileId';

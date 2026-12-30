@@ -9,17 +9,15 @@ import { errorMessage } from "@/lib/feedbackFormat";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Hero from "@/components/feedback/Hero";
 import Tabs from "@/components/feedback/Tabs";
+import BeforeVote from "@/components/rush/BeforeVote";
 import BidcomTab from "@/components/rush/BidcomTab";
 import CloseTab from "@/components/rush/CloseTab";
 import CommentsTab from "@/components/rush/CommentsTab";
-import FormTab from "@/components/rush/FormTab";
 import NewSeasonModal from "@/components/rush/NewSeasonModal";
 import PisTab from "@/components/rush/PisTab";
-import PublishTab from "@/components/rush/PublishTab";
 import RegistrationsTab from "@/components/rush/RegistrationsTab";
 import RushLocked from "@/components/rush/RushLocked";
 import SeasonTab from "@/components/rush/SeasonTab";
-import SortingTab from "@/components/rush/SortingTab";
 import VotingTab from "@/components/rush/VotingTab";
 import { STATUS_LABEL } from "@/components/rush/seasonText";
 import useRushAccess from "@/components/rush/useRushAccess";
@@ -31,16 +29,15 @@ import Spinner from "@/components/ui/Spinner";
 
 const TABS = [
   { key: "season", label: "Season", needs: ["rush.manage"] },
-  { key: "form", label: "Form", needs: ["rush.manage"] },
-  { key: "comments", label: "Rush nights & comments", needs: ["rush.manage", "rush.release"] },
+  { key: "comments", label: "Comments", needs: ["rush.manage"] },
   { key: "bidcom", label: "Bid committee", needs: ["rush.bidcom.manage", "rush.release"] },
-  { key: "sorting", label: "Sorting", needs: ["rush.manage"] },
-  { key: "voting", label: "Voting", needs: ["rush.manage"] },
   { key: "pis", label: "PIS", needs: ["rush.pis.manage"] },
-  { key: "publish", label: "Publish", needs: ["rush.manage"] },
+  { key: "voting", label: "Bid vote", needs: ["rush.manage", "rush.release"] },
   { key: "registrations", label: "Registrations", needs: ["rush.pii"] },
   { key: "close", label: "Close season", needs: ["rush.manage"], adminOnly: true },
 ];
+
+const MOVED = { form: "season", publish: "season", sorting: "bidcom" };
 
 const ADMIN_TIER = ["rush.manage", "rush.pis.manage", "rush.release", "rush.bidcom.manage", "rush.pii", "rush.vote.run"];
 
@@ -55,15 +52,19 @@ function TabBody({ tab, season, permissions, onSaved, onDeleted }) {
   if (!tab && season.purgedAt) return <Notice tone="info">{season.name} is closed and its rush data was deleted.</Notice>;
   if (!tab) return <Notice tone="info">You run bid votes from <Link className="underline" href="/rush/vote/run">Run vote</Link>. Nothing else here is yours to change.</Notice>;
   if (tab === "bidcom") return <BidcomTab key={season.id} season={season} permissions={permissions} onSaved={onSaved} />;
-  if (tab === "sorting") return <SortingTab key={version} season={season} onSaved={onSaved} />;
-  if (tab === "voting") return <VotingTab key={version} season={season} onSaved={onSaved} />;
-  if (tab === "form") return <FormTab key={version} season={season} onSaved={onSaved} />;
+  if (tab === "voting") {
+    return (
+      <div className="space-y-6">
+        {permissions["rush.release"] && <BeforeVote season={season} onSaved={onSaved} />}
+        {permissions["rush.manage"] && <VotingTab key={JSON.stringify(season.voting)} season={season} onSaved={onSaved} />}
+      </div>
+    );
+  }
   if (tab === "comments") return <CommentsTab key={version} season={season} onSaved={onSaved} />;
   if (tab === "pis") return <PisTab key={season.id} season={season} onSaved={onSaved} />;
-  if (tab === "publish") return <PublishTab key={season.id} season={season} onSaved={onSaved} />;
   if (tab === "registrations") return <RegistrationsTab key={season.id} season={season} />;
   if (tab === "close") return <CloseTab key={version} season={season} onSaved={onSaved} onDeleted={onDeleted} />;
-  return <SeasonTab key={version} season={season} onSaved={onSaved} onDeleted={onDeleted} />;
+  return <SeasonTab key={season.id} season={season} onSaved={onSaved} onDeleted={onDeleted} />;
 }
 
 function RushAdmin({ permissions }) {
@@ -134,7 +135,8 @@ function RushAdmin({ permissions }) {
 
   const current = season && season.id === selectedId ? season : null;
   const tabs = allowedTabs(permissions, Boolean(current?.purgedAt), isAdmin);
-  const tab = tabs.some((t) => t.key === params.get("tab")) ? params.get("tab") : tabs[0]?.key;
+  const wanted = MOVED[params.get("tab")] || params.get("tab");
+  const tab = tabs.some((t) => t.key === wanted) ? wanted : tabs[0]?.key;
   const eyebrow = current ? `Rush · ${current.name} · ${STATUS_LABEL[current.status]}` : "Rush";
 
   let body;
@@ -143,7 +145,7 @@ function RushAdmin({ permissions }) {
     body = (
       <EmptyState
         title="No rush seasons yet"
-        description="Start a season to set its dates, the rushee form and PIS slots, then publish it to the rushee site."
+        description="Start a season, add its nights, then publish it to the rushee site."
         action={permissions["rush.manage"] ? <Button onClick={() => setCreating(true)}>Start a season</Button> : null}
       />
     );
@@ -152,7 +154,7 @@ function RushAdmin({ permissions }) {
 
   return (
     <>
-      <Hero eyebrow={eyebrow} title="Rush admin" description="Set up the season, publish it to the rushee site and see who registered.">
+      <Hero eyebrow={eyebrow} title="Rush admin">
         {seasons?.length > 0 && (
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             <label htmlFor="season-pick" className="sr-only">Season</label>

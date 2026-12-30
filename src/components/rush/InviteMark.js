@@ -7,9 +7,10 @@ import { Textarea } from "@/components/ui/Field";
 import { inviteStatus, stageOf } from "./inviteText";
 import useAutoGrow from "./useAutoGrow";
 
-export function InviteChip({ stage, mark, short = false }) {
+export function InviteChip({ stage, mark, short = false, brief = false }) {
   const status = inviteStatus(mark);
-  const label = short ? `${stageOf(stage).short}: ${status.label}` : status.label;
+  let label = short ? `${stageOf(stage).short}: ${status.label}` : status.label;
+  if (brief) label = status.label.replace(/^\w+ · (\w)/, (m, first) => first.toUpperCase());
   return <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs ${status.className}`}>{label}</span>;
 }
 
@@ -32,6 +33,7 @@ export default function InviteMark({ stage, code, mark, onSaved, compact = false
   const [error, setError] = useState("");
   const info = stageOf(stage);
   const inputId = `reason-${stage}-${code}`;
+  const [explaining, setExplaining] = useState(!compact || Boolean(mark.reason));
 
   const save = async (changes) => {
     setBusy(true);
@@ -69,27 +71,34 @@ export default function InviteMark({ stage, code, mark, onSaved, compact = false
           </span>
           {mark.invited ? "Invited" : "Invite"}
         </button>
-        <InviteChip stage={stage} mark={mark} />
+        {(!compact || mark.marked) && <InviteChip stage={stage} mark={mark} brief={compact} />}
+        {!explaining && (
+          <button type="button" onClick={() => setExplaining(true)} className="hit ml-auto min-h-10 px-1 text-sm text-ink-soft underline underline-offset-4">
+            Add reason
+          </button>
+        )}
         {!compact && mark.by && <span className="text-xs text-muted">Marked by {mark.by.name}</span>}
       </div>
-      <div>
-        <label htmlFor={inputId} className="sr-only">{info.question}</label>
-        {multiline ? (
-          <Textarea ref={grow} id={inputId} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} onBlur={saveReason} maxLength={1000} placeholder={info.question} disabled={busy} />
-        ) : (
-          <input
-            id={inputId}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            onBlur={saveReason}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            maxLength={1000}
-            placeholder={compact ? "Reason (optional)" : info.question}
-            disabled={busy}
-            className="h-10 w-full rounded-full border border-line bg-paper px-4 text-base text-ink placeholder:text-muted/80 focus:border-navy focus:outline-none focus:ring-2 focus:ring-gold-bright/30 sm:text-sm"
-          />
-        )}
-      </div>
+      {explaining && (
+        <div>
+          <label htmlFor={inputId} className="sr-only">{info.question}</label>
+          {multiline ? (
+            <Textarea ref={grow} id={inputId} rows={2} value={reason} onChange={(e) => setReason(e.target.value)} onBlur={saveReason} maxLength={1000} placeholder={info.question} disabled={busy} />
+          ) : (
+            <input
+              id={inputId}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              onBlur={saveReason}
+              onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              maxLength={1000}
+              placeholder={compact ? "Reason (optional)" : info.question}
+              disabled={busy}
+              className="h-10 w-full rounded-full border border-line bg-paper px-4 text-base text-ink placeholder:text-muted/80 focus:border-navy focus:outline-none focus:ring-2 focus:ring-gold-bright/30 sm:text-sm"
+            />
+          )}
+        </div>
+      )}
       {error && <p className="text-sm text-danger" role="alert">{error}</p>}
     </div>
   );

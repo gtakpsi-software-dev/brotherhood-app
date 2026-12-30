@@ -29,7 +29,7 @@ const stepsOf = (data) => [
 
 const showBlocker = (step, data) => {
   if (step.kind === "inCloud") {
-    if (data.inCloud.status === "none" && !data.inCloud.rushees.length) return "Nobody is in the In cloud.";
+    if (data.inCloud.status === "none" && !data.inCloud.rushees.length) return "Nothing to show for this step. Press Next.";
     if (!inCloudSettled(data.inCloud)) return "Close the In cloud vote first.";
   }
   if (step.kind === "pledgeClass" && !inCloudSettled(data.inCloud)) return "Finish the In cloud vote first.";
@@ -82,7 +82,7 @@ function InCloudCard({ data, vote, busy, act }) {
         Motion seconded: start the vote
       </Button>
     ) : (
-      <p className="text-muted">Nobody is in the In cloud.</p>
+      <p className="text-muted">Nobody is left in the In cloud, so there&apos;s no vote here. The pledge class is everyone with a bid.</p>
     );
   } else if (inCloud.status === "discussion") {
     action = (
@@ -101,7 +101,16 @@ function InCloudCard({ data, vote, busy, act }) {
       </div>
     );
   } else {
-    action = <p className={`font-display text-2xl uppercase tracking-[0.1em] sm:text-3xl ${inCloud.passed ? "text-gold-deep" : "text-muted"}`}>{inCloudResult(inCloud.passed)}</p>;
+    action = (
+      <div className="space-y-3">
+        <p className={`font-display text-2xl uppercase tracking-[0.1em] sm:text-3xl ${inCloud.passed ? "text-gold-deep" : "text-muted"}`}>{inCloudResult(inCloud.passed)}</p>
+        {!inCloud.passed && !data.finalizedAt && (
+          <Button variant="outline" disabled={busy} onClick={() => act("inCloud")}>
+            Vote again
+          </Button>
+        )}
+      </div>
+    );
   }
   return (
     <div className={`${card} space-y-5`}>
@@ -125,25 +134,45 @@ function InCloudCard({ data, vote, busy, act }) {
   );
 }
 
+function Joining({ title, people }) {
+  if (!people.length) return null;
+  return (
+    <div className="space-y-2">
+      <p className={eyebrow}>
+        {title} · {people.length}
+      </p>
+      <ul className="divide-y divide-line rounded-[22px] border border-line sm:columns-2 sm:gap-0 sm:divide-y-0">
+        {people.map((b) => (
+          <li key={b.id} className="flex break-inside-avoid items-center gap-3 px-4 py-2.5">
+            <RusheePhoto rushee={b} className="h-10 w-10 rounded-full text-xs" />
+            <span className="min-w-0 flex-1 truncate font-semibold text-ink">{fullName(b)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function PledgeClassCard({ data, live, busy, act }) {
-  const { bids, cursor } = data;
+  const { bids, inCloud, cursor } = data;
+  const settled = inCloudSettled(inCloud);
   return (
     <div className={`${card} space-y-5`}>
       <StepHeader title="Pledge class" shown={cursor.shown} index={cursor.step} total={cursor.total} />
       <div>
         <p className="font-display text-2xl uppercase tracking-[0.08em] text-ink sm:text-3xl">{pledgeClassTitle(live.season.name)}</p>
-        <p className="mt-1 text-sm text-muted">{plural(bids.length, "bid")}</p>
+        <p className="mt-1 text-sm text-muted">{plural(bids.length, "new pledge")}</p>
       </div>
+      {!settled && (
+        <Notice>
+          The In cloud hasn&apos;t been voted in yet, so {inCloud.rushees.length === 1 ? "its rushee isn't" : `its ${inCloud.rushees.length} rushees aren't`} on this list. Go back one step to vote.
+        </Notice>
+      )}
       {bids.length ? (
-        <ul className="divide-y divide-line rounded-[22px] border border-line">
-          {bids.map((b) => (
-            <li key={b.id} className="flex items-center gap-3 px-4 py-2.5">
-              <RusheePhoto rushee={b} className="h-10 w-10 rounded-full text-xs" />
-              <span className="min-w-0 flex-1 truncate font-semibold text-ink">{fullName(b)}</span>
-              <span className="text-xs text-muted">{b.via === "inCloud" ? "In cloud" : "Bid vote"}</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          <Joining title="In cloud" people={bids.filter((b) => b.via === "inCloud")} />
+          <Joining title="Bid vote" people={bids.filter((b) => b.via !== "inCloud")} />
+        </>
       ) : (
         <p className="text-muted">No bids this season.</p>
       )}
@@ -151,7 +180,7 @@ function PledgeClassCard({ data, live, busy, act }) {
         <Notice tone="success">Saved. Every rushee now has an outcome: bid or no bid.</Notice>
       ) : (
         <div className="space-y-2 border-t border-line pt-5">
-          <Button size="lg" variant="outline" className="w-full sm:w-auto" disabled={busy} onClick={() => act("finalize")}>
+          <Button size="lg" variant="outline" className="w-full sm:w-auto" disabled={busy || !settled} onClick={() => act("finalize")}>
             Confirm and save outcomes
           </Button>
           <p className="text-xs text-muted">Marks these rushees as bid and everyone else as no bid.</p>
@@ -330,7 +359,7 @@ function Reveal({ live }) {
     else if (step.kind === "inCloud") view = <InCloudCard data={data} vote={vote.state} busy={busy} act={act} />;
     else view = <PledgeClassCard data={data} live={live} busy={busy} act={act} />;
     body = (
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
         <div className="space-y-4">
           {view}
           <Controls cursor={cursor} blocker={showBlocker(step, data)} busy={busy} move={move} />

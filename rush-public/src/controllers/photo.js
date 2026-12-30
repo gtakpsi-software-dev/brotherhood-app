@@ -1,5 +1,5 @@
 const { Registration } = require('../models');
-const { imageType, uploadPhoto, deletePhoto, streamPhoto } = require('../utils/photos');
+const { PHOTO_TYPE, imageType, cleanPhoto, uploadPhoto, deletePhoto, streamPhoto } = require('../utils/photos');
 const { requireOpenSeason } = require('../utils/season');
 const { registrationView } = require('../utils/view');
 const { findMine } = require('./me');
@@ -12,13 +12,14 @@ const putPhoto = async (req, res) => {
   const filter = { seasonId: season.seasonId, email: req.rushee.email };
   if (!(await Registration.exists(filter))) fail(404, NOT_REGISTERED);
   if (!req.file?.buffer?.length) fail(400, 'Choose a photo to upload.');
-  const contentType = imageType(req.file.buffer);
-  if (!contentType) fail(400, 'Photos must be JPEG, PNG or WebP.');
+  if (!imageType(req.file.buffer)) fail(400, 'Photos must be JPEG, PNG or WebP.');
+  const photo = await cleanPhoto(req.file.buffer);
+  if (!photo) fail(400, "We couldn't read that photo. Try another one.");
 
-  const fileId = await uploadPhoto(req.file.buffer, contentType);
+  const fileId = await uploadPhoto(photo, PHOTO_TYPE);
   const previous = await Registration.findOneAndUpdate(
     filter,
-    { $set: { photo: { fileId, contentType, updatedAt: new Date() } } },
+    { $set: { photo: { fileId, contentType: PHOTO_TYPE, updatedAt: new Date() } } },
     { new: false, lean: true }
   );
   if (!previous) {

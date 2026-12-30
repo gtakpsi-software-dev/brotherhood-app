@@ -7,7 +7,7 @@ const { intake } = require('../intake');
 const { httpError, parse, inviteMark, namesQuery } = require('../schemas');
 const { loadBoard, findByCode, namesFor } = require('../roster');
 const { sortingOf } = require('../board');
-const { presentBlind, revealFor } = require('../blind');
+const { presentBlind, revealFor, canReveal } = require('../blind');
 const { closedNightOf } = require('../nights');
 const { forgetLive } = require('../liveCache');
 const { INVITE_STAGES, nightSnapshot, desiredInvite, inviteOutdated, outColumn, presentInvites, markers } = require('../invites');
@@ -59,7 +59,7 @@ const buildList = async (req, season) => {
     columns: sortingOf(season).columns.map((c) => ({ key: c.key, label: c.label })),
     outColumn: out?.key || null,
     revealed: reveal,
-    canReveal: req.permissions.has('rush.bidcom.manage'),
+    canReveal: canReveal(req),
     canMark: req.permissions.has('rush.bidcom.write'),
     canPublish: req.permissions.has('rush.bidcom.manage'),
     canCopyEmails: req.permissions.has('rush.pii'),

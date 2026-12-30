@@ -1,7 +1,19 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
 export default function Tabs({ tabs, value, onChange }) {
+  const track = useRef(null);
+
+  useEffect(() => {
+    const node = track.current;
+    const tab = node?.querySelector("[aria-selected=true]");
+    if (tab) node.scrollLeft = tab.offsetLeft - node.offsetLeft - (node.clientWidth - tab.offsetWidth) / 2;
+  }, [value]);
+
   return (
     <div className="sticky top-header z-30 border-b border-line bg-paper">
-      <div role="tablist" className="no-scrollbar scroll-fade-x mx-auto flex max-w-7xl gap-2 overflow-x-auto px-5 py-2.5 pr-8 sm:px-8 sm:py-3">
+      <div ref={track} role="tablist" className="no-scrollbar scroll-fade-x mx-auto flex max-w-7xl gap-2 overflow-x-auto px-5 py-2.5 pr-8 sm:px-8 sm:py-3">
         {tabs.map((t) => (
           <button
             key={t.key}

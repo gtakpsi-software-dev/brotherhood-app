@@ -3,7 +3,7 @@ const RushSeason = require('./models/RushSeason');
 const Rushee = require('./models/Rushee');
 const { defaultSorting } = require('./defaults');
 const { rankBetween } = require('./ranks');
-const { noteBoardVersion } = require('./liveCache');
+const { noteVersion } = require('./liveCache');
 
 const DUPLICATE_KEY = 11000;
 const CODE_TRIES = 5;
@@ -43,11 +43,15 @@ const lastRank = async (season, column) => {
   return last?.sort?.rank || null;
 };
 
-const bumpBoard = async (seasonId) => {
-  const saved = await RushSeason.findOneAndUpdate({ _id: seasonId }, { $inc: { boardVersion: 1 } }, { new: true, projection: { boardVersion: 1 } }).lean();
-  if (saved) noteBoardVersion(seasonId, saved.boardVersion);
-  return saved?.boardVersion ?? 0;
+const bump = (field) => async (seasonId) => {
+  const saved = await RushSeason.findOneAndUpdate({ _id: seasonId }, { $inc: { [field]: 1 } }, { new: true, projection: { [field]: 1 } }).lean();
+  if (saved) noteVersion(seasonId, field, saved[field]);
+  return saved?.[field] ?? 0;
 };
+
+const bumpBoard = bump('boardVersion');
+
+const bumpRoomCards = bump('bidcomVersion');
 
 const placeNew = async (season, rows, total) => {
   const used = new Set((await Rushee.find({ seasonId: season._id, anonCode: { $type: 'string' } }).select('anonCode').lean()).map((r) => r.anonCode));
@@ -84,4 +88,4 @@ const ensureBoard = async (season, rows) => {
   return current.filter((row) => row.anonCode);
 };
 
-module.exports = { ensureBoard, bumpBoard, sortingOf, firstColumn, lastRank, byCode, codeNumber };
+module.exports = { ensureBoard, bumpBoard, bumpRoomCards, sortingOf, firstColumn, lastRank, byCode, codeNumber };

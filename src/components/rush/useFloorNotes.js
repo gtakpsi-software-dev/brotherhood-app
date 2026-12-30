@@ -49,7 +49,7 @@ export default function useFloorNotes(state) {
   usePoll(load, POLL_MS, Boolean(floorId));
 
   return useMemo(() => {
-    if (!floorId || notes?.floorId !== floorId) return null;
-    return { ...notes, comments: notes.comments.map((c) => ({ ...c, mine: c.author.id === userId })) };
+    if (!floorId || notes?.floorId !== floorId || (!notes.comments && !notes.bidcom)) return null;
+    return { ...notes, comments: notes.comments && notes.comments.map((c) => ({ ...c, mine: c.author.id === userId })) };
   }, [floorId, notes, userId]);
 }

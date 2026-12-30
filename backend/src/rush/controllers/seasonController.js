@@ -6,7 +6,7 @@ const RushSeason = require('../models/RushSeason');
 const Rushee = require('../models/Rushee');
 const { intake } = require('../intake');
 const { can, permissionMap } = require('../permissions');
-const { httpError, parse, createSeason: createSchema, updateSeason: updateSchema, bidCommittee: committeeSchema, bidcomCriteria: criteriaSchema } = require('../schemas');
+const { httpError, parse, createSeason: createSchema, updateSeason: updateSchema, bidCommittee: committeeSchema, bidcomCriteria: criteriaSchema, releases: releasesSchema } = require('../schemas');
 const { presentSeason, presentSeasonSummary, presentPurgedSeason, publicSeason } = require('../present');
 const { commentWindow } = require('../windows');
 const { forgetLive, liveSeason } = require('../liveCache');
@@ -279,8 +279,18 @@ const releaseNight = (released) =>
     res.status(200).json({ error: false, data: presentSeason(saved) });
   });
 
+const updateReleases = handle('Changing what brothers see', async (req, res) => {
+  const body = parse(releasesSchema, req.body);
+  const now = new Date();
+  const set = Object.fromEntries(Object.entries(body).map(([key, on]) => [`releases.${key}`, on ? now : null]));
+  const saved = await RushSeason.findByIdAndUpdate(req.season._id, { $set: set, $inc: { boardVersion: 1, bidcomVersion: 1, voteVersion: 1 } }, { new: true }).lean();
+  forgetLive();
+  res.status(200).json({ error: false, data: presentSeason(saved) });
+});
+
 module.exports = {
   access,
+  updateReleases,
   updateBidCommittee,
   updateBidcomCriteria,
   releaseNight: releaseNight(true),

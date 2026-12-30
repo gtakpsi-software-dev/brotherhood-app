@@ -4,8 +4,8 @@ const RushSeason = require('../models/RushSeason');
 const Rushee = require('../models/Rushee');
 const { httpError, parse, sortingMove, sinceQuery, anonCode } = require('../schemas');
 const { loadBoard, namesFor } = require('../roster');
-const { sortingOf, bumpBoard, codeNumber } = require('../board');
-const { presentBlind, revealFor } = require('../blind');
+const { sortingOf, bumpBoard, bumpRoomCards, codeNumber } = require('../board');
+const { presentBlind, revealFor, canReveal } = require('../blind');
 const { rankBetween } = require('../ranks');
 const { presentSorting } = require('../present');
 const { voteLock } = require('../voteState');
@@ -83,7 +83,7 @@ const board = handle('Loading the sorting board', async (req, res) => {
       ...presentSorting(season),
       canEdit,
       canWrite: req.permissions.has('rush.bidcom.write'),
-      canReveal: req.permissions.has('rush.bidcom.manage'),
+      canReveal: canReveal(req),
       revealed: reveal,
       cards,
     },
@@ -142,6 +142,7 @@ const moveCard = handle('Moving card', async (req, res) => {
     { new: true }
   ).lean();
   if (!saved) throw httpError(409, 'Someone else just changed this card. The board has been refreshed.');
+  if (saved.sort.column !== rushee.sort?.column) await bumpRoomCards(season._id);
   const version = await bumpBoard(season._id);
   res.status(200).json({ error: false, data: { version, card: { code: saved.anonCode, column: saved.sort.column, rank: saved.sort.rank, version: saved.sort.version } } });
 });

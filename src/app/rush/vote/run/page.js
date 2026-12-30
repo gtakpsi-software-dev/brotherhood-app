@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { rushAPI } from "@/lib/api";
 import { errorMessage } from "@/lib/feedbackFormat";
 import ProtectedRoute from "@/components/ProtectedRoute";
@@ -17,6 +18,11 @@ import Notice from "@/components/ui/Notice";
 import Spinner from "@/components/ui/Spinner";
 
 const RUN_ONLY = { title: "Run the vote", description: "Only the VPO or EVP runs the bid vote. Your voting screen is at Rush, Vote." };
+
+const UNRELEASED = [
+  { key: "comments", label: "rush comments" },
+  { key: "bidcom", label: "bid comm notes" },
+];
 
 const MID_BEAT_MS = 1750;
 const CLOSED_BEAT_MS = 1600;
@@ -149,6 +155,8 @@ function Runner({ live }) {
   };
 
   const locked = Boolean(state?.ballot);
+  const inCloudCount = queue?.columns.find((c) => c.key === "IN_CLOUD")?.cards.length || 0;
+  const hidden = UNRELEASED.filter(({ key }) => !live.season.releases?.[key]).map(({ label }) => label);
 
   return (
     <>
@@ -167,13 +175,19 @@ function Runner({ live }) {
             <Notice tone="error">{queueError}</Notice>
           </div>
         )}
+        {hidden.length > 0 && live.can("rush.release") && state && !state.revealStarted && (
+          <Notice className="mb-4">
+            Brothers can&apos;t see {hidden.join(" or ")} yet, on rushee pages, their phones or the projector.{" "}
+            <Link href="/rush/admin?tab=voting" className="underline underline-offset-4">Open them up</Link>
+          </Notice>
+        )}
         {state?.revealStarted && <Notice className="mb-4">The reveal has started. Bid motions are finished for this season.</Notice>}
         {!state || !queue ? (
           <Spinner />
         ) : (
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start">
             <div className="space-y-4 lg:sticky lg:top-[calc(var(--header-h)+1.25rem)] lg:order-2">
-              <RunFloor state={state} skew={skew} busy={busy} next={next} act={act} nameOf={nameOf} />
+              <RunFloor state={state} skew={skew} busy={busy} next={next} act={act} nameOf={nameOf} inCloudCount={inCloudCount} />
               <Headcount value={state.headcount} apply={apply} />
             </div>
             <div className="space-y-4 lg:order-1">

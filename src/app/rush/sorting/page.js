@@ -145,7 +145,13 @@ function Column({ column, cards, board, now, drag, onDragState, onDrop, onOpen }
 function PhoneBoard({ board, now, byColumn, onOpen }) {
   const track = useRef(null);
   const pills = useRef(null);
-  const [active, setActive] = useState(0);
+  const [active, setActive] = useState(() => Math.max(0, board.columns.findIndex((c) => byColumn[c.key].length)));
+
+  useEffect(() => {
+    const node = track.current;
+    if (node) node.scrollLeft = active * node.clientWidth;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const list = pills.current;

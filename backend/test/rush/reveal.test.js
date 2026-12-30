@@ -1,6 +1,6 @@
 const { test, before, after, beforeEach } = require('node:test');
 const assert = require('node:assert/strict');
-const { start, stop, reset, makeUser, setRushAudience, as, liveSeason, register, Rushee, RushSeason } = require('./helpers');
+const { start, stop, reset, makeUser, setRushAudience, as, liveSeason, register, Rushee, RushSeason, RushBallot } = require('./helpers');
 
 let app;
 let season;
@@ -227,6 +227,39 @@ test('the pledge class lists every bid, including a passed In cloud, only once s
   }
   const full = (await admin.get('/vote/reveal')).body.data;
   assert.deepEqual(full.bids.map((b) => b.id), (await stepOf()).rushees.map((r) => r.id));
+});
+
+test('a failed In cloud vote can be run again until outcomes are saved; a passed one cannot', async () => {
+  await bid(3, 'yes');
+  await startReveal();
+  await ok(cursor({ action: 'jump', step: 1 }));
+  const failed = await inCloud();
+  await ok(cursor({ action: 'show' }));
+  assert.equal((await stepOf()).passed, false);
+
+  const again = (await ok(admin.post('/vote/ballots', { kind: 'inCloud' }))).ballot;
+  assert.notEqual(again.id, failed.id);
+  assert.equal(await RushBallot.countDocuments({ kind: 'inCloud' }), 1);
+  const step = await stepOf();
+  assert.deepEqual([step.shown, step.status, 'passed' in step], [false, 'discussion', false]);
+  await ok(admin.post(`/vote/ballots/${again.id}/open`));
+  await ok(brother.post('/vote', { ballotId: again.id, choice: 'yes' }));
+  await ok(admin.post(`/vote/ballots/${again.id}/close`));
+  assert.equal((await admin.post('/vote/ballots', { kind: 'inCloud' })).status, 409);
+
+  const saved = await ok(admin.post('/vote/finalize'));
+  assert.deepEqual(saved.bids.map((b) => [b.id, b.via]), [[id(3), 'bid'], [id(0), 'inCloud'], [id(1), 'inCloud'], [id(2), 'inCloud']]);
+  assert.deepEqual((await Rushee.find({ outcome: 'bid' }).lean()).map((r) => String(r._id)).sort(), [0, 1, 2, 3].map(id).sort());
+});
+
+test('once outcomes are saved, a failed In cloud vote stays failed', async () => {
+  await startReveal();
+  await inCloud('no');
+  await ok(admin.post('/vote/finalize'));
+  const late = await admin.post('/vote/ballots', { kind: 'inCloud' });
+  assert.equal(late.status, 409);
+  assert.match(late.body.message, /already saved/);
+  assert.equal(await RushBallot.countDocuments({ kind: 'inCloud', 'result.passed': false }), 1);
 });
 
 test('only the vote runner moves the cursor; brothers and pledges are refused', async () => {

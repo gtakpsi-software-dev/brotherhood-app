@@ -1,6 +1,7 @@
 const http = require('http');
 const mongoose = require('mongoose');
 const request = require('supertest');
+const sharp = require('sharp');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const { createApp } = require('../src/app');
 const models = require('../src/models');
@@ -29,9 +30,12 @@ const PROFILE = {
   exposure: 'Interest Night',
 };
 
-const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(2048, 7)]);
-const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(1024, 3)]);
-const WEBP = Buffer.concat([Buffer.from('RIFF'), Buffer.from([0, 0, 0, 0]), Buffer.from('WEBP'), Buffer.alloc(1024, 5)]);
+const picture = (width = 120, height = 160) => sharp({ create: { width, height, channels: 3, background: '#2f6fb3' } });
+
+const loadImages = async () => {
+  const [JPEG, PNG, WEBP] = await Promise.all([picture().jpeg().toBuffer(), picture().png().toBuffer(), picture().webp().toBuffer()]);
+  Object.assign(module.exports, { JPEG, PNG, WEBP });
+};
 
 let mongo;
 let ipCounter = 0;
@@ -42,7 +46,7 @@ const nextIp = () => {
 };
 
 const startDb = async () => {
-  mongo = await MongoMemoryServer.create();
+  [mongo] = await Promise.all([MongoMemoryServer.create(), loadImages()]);
   await mongoose.connect(mongo.getUri(), { dbName: 'rush_public' });
   await Promise.all(Object.values(models).map((model) => model.init()));
 };
@@ -151,6 +155,7 @@ const photoFiles = () => mongoose.connection.db.collection('rushphotos.files').f
 const photoChunks = () => mongoose.connection.db.collection('rushphotos.chunks').countDocuments();
 
 module.exports = {
+  picture,
   JWT_SECRET,
   CODE_KEY,
   ORIGIN,
@@ -158,9 +163,6 @@ module.exports = {
   HOUR,
   FORM,
   PROFILE,
-  JPEG,
-  PNG,
-  WEBP,
   nextIp,
   startDb,
   stopDb,
