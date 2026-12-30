@@ -33,4 +33,6 @@ const rubricOf = (season) => (season?.rubric?.categories?.length ? season.rubric
 
 const visibilityOf = (season) => season?.commentVisibility || 'own';
 
-module.exports = { commentWindow, checkinWindow, commentNight, checkinNight, rubricOf, visibilityOf, COMMENT_GRACE_MS, CHECKIN_LEAD_MS };
+const brotherVisibility = (season) => (season?.releases?.comments ? 'all' : visibilityOf(season));
+
+module.exports = { commentWindow, checkinWindow, commentNight, checkinNight, rubricOf, visibilityOf, brotherVisibility, COMMENT_GRACE_MS, CHECKIN_LEAD_MS };

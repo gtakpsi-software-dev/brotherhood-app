@@ -284,6 +284,7 @@ export const rushAPI = {
   checkIn: (body) => api.post('/rush/checkin', body),
   myFlags: () => api.get('/rush/me/flags'),
   updateBidCommittee: (id, members) => api.put(`/rush/seasons/${id}/bid-committee`, { members }),
+  updateReleases: (id, body) => api.put(`/rush/seasons/${id}/releases`, body),
   releaseNight: (id, nightId) => api.post(`/rush/seasons/${id}/nights/${nightId}/release`),
   unreleaseNight: (id, nightId) => api.post(`/rush/seasons/${id}/nights/${nightId}/unrelease`),
   bidcomRushees: (names) => api.get('/rush/bidcom/rushees', { params: names ? { names: 1 } : {} }),

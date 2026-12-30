@@ -10,7 +10,7 @@ const { rubricOf } = require('../windows');
 const { averages } = require('../ratings');
 const { loadBoard, findByCode, namesFor } = require('../roster');
 const { sortingOf, codeNumber } = require('../board');
-const { presentBlind, revealFor, blindOf } = require('../blind');
+const { presentBlind, revealFor, hiddenOf, canReveal, blindCleaner } = require('../blind');
 const { sectionsOf, criteriaOf, currentStage, BIDCOM_STAGES } = require('../sections');
 const { nightOf, groupLabel } = require('../meetingNight');
 const { streamFrom, IMAGE_TYPES } = require('./registrationController');
@@ -88,7 +88,7 @@ const listRushees = handle('Loading bid committee', async (req, res) => {
       nights: presentNights(season, visible),
       columns: sortingOf(season).columns.map((c) => ({ key: c.key, label: c.label })),
       revealed: reveal,
-      canReveal: req.permissions.has('rush.bidcom.manage'),
+      canReveal: canReveal(req),
       stage: BIDCOM_STAGES.find((s) => s.key === stage),
       criteria: criteriaOf(season),
       canEditCriteria: req.permissions.has('rush.bidcom.manage'),
@@ -106,6 +106,13 @@ const presentFlag = (flag, names) => ({
   createdAt: flag.createdAt,
   resolvedAt: flag.resolvedAt || null,
 });
+
+const cleanPis = (pis, clean) =>
+  pis && {
+    ...pis,
+    questions: pis.questions.map((q) => ({ ...q, value: clean(q.value) })),
+    verdicts: pis.verdicts.map((v) => ({ ...v, answers: Object.fromEntries(Object.entries(v.answers).map(([key, value]) => [key, clean(value)])) })),
+  };
 
 const getRushee = handle('Loading rushee', async (req, res) => {
   parse(namesQuery, req.query);
@@ -126,12 +133,15 @@ const getRushee = handle('Loading rushee', async (req, res) => {
   const names = await namesFor([...comments.map((c) => c.authorId), ...flags.map((f) => f.flaggedBy), ...markers([rushee])]);
   const flagsByComment = groupBy(flags, 'commentId');
   const rubric = rubricOf(season);
+  const clean = blindCleaner(season, rushee, registration, { reveal });
+  const hidden = hiddenOf(season);
   res.status(200).json({
     error: false,
     data: {
+      cleaned: !reveal && (hidden.includes('name') || hidden.includes('pronouns')),
       rushee: presentBlind(season, rushee, registration, { reveal }),
       revealed: reveal,
-      canReveal: req.permissions.has('rush.bidcom.manage'),
+      canReveal: canReveal(req),
       columns: sortingOf(season).columns.map((c) => ({ key: c.key, label: c.label })),
       nights: presentNights(season, visible),
       attendedNights: [...new Set(attendance.map((a) => a.nightId))],
@@ -142,17 +152,17 @@ const getRushee = handle('Loading rushee', async (req, res) => {
         id: c._id,
         nightId: c.nightId,
         author: { id: c.authorId, name: names.get(String(c.authorId)) || 'A brother' },
-        text: c.text,
+        text: clean(c.text),
         ratings: c.ratings || {},
         createdAt: c.createdAt,
         editedAt: c.editedAt || null,
-        flags: (flagsByComment.get(String(c._id)) || []).map((f) => presentFlag(f, names)),
+        flags: (flagsByComment.get(String(c._id)) || []).map((f) => ({ ...presentFlag(f, names), note: clean(f.note || '') })),
       })),
       sections: sectionsOf(season).map((s) => ({ key: s.key, label: s.label, stage: s.stage, ...(s.invite && { invite: s.invite }) })),
       stages: BIDCOM_STAGES,
       criteria: criteriaOf(season),
       canEditCriteria: req.permissions.has('rush.bidcom.manage'),
-      pis,
+      pis: cleanPis(pis, clean),
       eligible: eligible(rushee._id),
       invites: presentInvites(season, rushee, published?.invites, names),
       canPublishInvites: req.permissions.has('rush.bidcom.manage'),
@@ -162,7 +172,7 @@ const getRushee = handle('Loading rushee', async (req, res) => {
 
 const rusheePhoto = handle('Loading rushee photo', async (req, res) => {
   const reveal = revealFor(req);
-  if (!reveal && blindOf(req.season).includes('photo')) throw httpError(404, 'No photo.');
+  if (!reveal && hiddenOf(req.season).includes('photo')) throw httpError(404, 'No photo.');
   const found = await findByCode(req.season, req.params.code, 'photo');
   const photo = found?.registration.photo;
   if (!photo?.fileId) throw httpError(404, 'No photo yet.');

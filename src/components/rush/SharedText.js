@@ -18,12 +18,13 @@ const DISPLAY_LABEL = "font-display text-xs uppercase tracking-[0.16em] text-ink
 
 export default function SharedText({ id, label, labelClassName = DISPLAY_LABEL, hint, section, now, api, pick, onDoc, rows = 4, autoGrow = false, placeholder = "Tap to write. One person types in a section at a time." }) {
   const [editing, setEditing] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [text, setText] = useState("");
   const [saving, setSaving] = useState(false);
   const [conflict, setConflict] = useState(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
-  const live = useRef({ text: "", rev: 0, timer: null, dirty: false, editing: false, chain: Promise.resolve() });
+  const live = useRef({ text: "", rev: 0, timer: null, dirty: false, editing: false, starting: false, typed: null, left: false, chain: Promise.resolve() });
   const otherHolder = holderActive(section.holder, now) && !section.holder.mine ? section.holder : null;
 
   useEffect(() => () => clearTimeout(live.current.timer), []);
@@ -75,7 +76,11 @@ export default function SharedText({ id, label, labelClassName = DISPLAY_LABEL, 
   };
 
   const focus = async () => {
-    if (live.current.editing || otherHolder) return;
+    if (live.current.editing || live.current.starting || otherHolder) return;
+    const before = section.value;
+    Object.assign(live.current, { starting: true, typed: null, left: false });
+    setText(before);
+    setStarting(true);
     setError("");
     setConflict(null);
     try {
@@ -85,11 +90,26 @@ export default function SharedText({ id, label, labelClassName = DISPLAY_LABEL, 
       setText(fresh.value);
       setEditing(true);
       onDoc(data.data);
+      if (live.current.typed !== null && fresh.value === before) change(live.current.typed);
+      else if (live.current.typed !== null) setConflict({ mine: live.current.typed, message: "This changed while you were typing." });
     } catch (err) {
       const doc = err.response?.data?.data;
+      const message = errorMessage(err, "Someone else is editing this section.");
       if (doc && pick(doc)) onDoc(doc);
-      setError(errorMessage(err, "Someone else is editing this section."));
+      if (live.current.typed) setConflict({ mine: live.current.typed, message });
+      else setError(message);
+    } finally {
+      live.current.starting = false;
+      setStarting(false);
     }
+    if (live.current.left) blur();
+  };
+
+  const type = (value) => {
+    if (live.current.editing) return change(value);
+    if (!live.current.starting) focus();
+    live.current.typed = value;
+    return setText(value);
   };
 
   const change = (value) => {
@@ -101,6 +121,7 @@ export default function SharedText({ id, label, labelClassName = DISPLAY_LABEL, 
   };
 
   const blur = async () => {
+    live.current.left = true;
     if (!live.current.editing) return;
     await (live.current.dirty ? flush() : live.current.chain);
     if (!live.current.editing) return;
@@ -117,7 +138,7 @@ export default function SharedText({ id, label, labelClassName = DISPLAY_LABEL, 
     }
   };
 
-  const value = editing ? text : section.value;
+  const value = editing || starting ? text : section.value;
   const grow = useAutoGrow(value, autoGrow);
   let status = "";
   if (otherHolder) status = `${otherHolder.name} is typing`;
@@ -145,7 +166,7 @@ export default function SharedText({ id, label, labelClassName = DISPLAY_LABEL, 
         readOnly={Boolean(otherHolder)}
         onFocus={focus}
         onBlur={blur}
-        onChange={(e) => (editing ? change(e.target.value) : focus())}
+        onChange={(e) => type(e.target.value)}
         placeholder={otherHolder ? "" : placeholder}
         className={`${autoGrow ? "min-h-0!" : ""} ${otherHolder ? "border-gold/60! bg-gold-soft/40!" : editing ? "border-navy!" : ""}`}
       />

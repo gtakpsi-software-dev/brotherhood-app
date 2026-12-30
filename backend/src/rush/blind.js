@@ -1,11 +1,16 @@
 const { defaultBlindFields } = require('./defaults');
+const { cleanerFor } = require('./neutral');
 
 const blindOf = (season) => season?.blindFields ?? defaultBlindFields();
+
+const hiddenOf = (season) => (season?.releases?.names ? [] : blindOf(season));
+
+const canReveal = (req) => req.permissions.has('rush.bidcom.manage') && !req.season.releases?.names;
 
 const revealFor = (req) => req.query.names === '1' && req.permissions.has('rush.bidcom.manage');
 
 const presentBlind = (season, rushee, reg, { reveal = false } = {}) => {
-  const hidden = new Set(reveal ? [] : blindOf(season));
+  const hidden = new Set(reveal ? [] : hiddenOf(season));
   return {
     code: rushee.anonCode,
     ...(reveal && { id: rushee._id, rushNumber: rushee.rushNumber ?? null }),
@@ -17,4 +22,7 @@ const presentBlind = (season, rushee, reg, { reveal = false } = {}) => {
   };
 };
 
-module.exports = { blindOf, revealFor, presentBlind };
+const blindCleaner = (season, rushee, reg, { reveal = false } = {}) =>
+  cleanerFor(new Set(reveal ? [] : hiddenOf(season)), { code: rushee.anonCode, firstName: reg.firstName, lastName: reg.lastName });
+
+module.exports = { blindOf, hiddenOf, canReveal, revealFor, presentBlind, blindCleaner };

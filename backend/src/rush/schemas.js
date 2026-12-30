@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const { z } = require('zod');
 const { isTimezone } = require('../utils/feedbackTime');
-const { TERMS, VISIBILITIES } = require('./models/RushSeason');
+const { TERMS, VISIBILITIES, RELEASES } = require('./models/RushSeason');
 const { METHODS } = require('./models/RushAttendance');
 const { REASONS } = require('./models/RushCommentFlag');
 const { BLINDABLE, TAG_COLORS, BIDCOM_STAGES } = require('./defaults');
@@ -146,6 +146,10 @@ const updateSeason = z.strictObject({
   sorting: seasonFields.sorting.partial(),
   voting: seasonFields.voting.partial(),
 }).partial();
+
+const releases = z
+  .strictObject(Object.fromEntries(RELEASES.map((key) => [key, z.boolean().optional()])))
+  .refine((body) => Object.keys(body).length > 0, 'Nothing to change.');
 
 const bidCommittee = z.strictObject({ members: z.array(objectId).max(60, 'At most 60 bid committee members.') });
 
@@ -316,6 +320,7 @@ module.exports = {
   checkin,
   searchQuery,
   bidCommittee,
+  releases,
   bidcomCriteria,
   closeConvert,
   closeMatch,

@@ -5,6 +5,7 @@ const { BLINDABLE, TAG_COLORS, BIDCOM_STAGES, defaultForm, defaultRubric, defaul
 const TERMS = ['Spring', 'Fall'];
 const STATUSES = ['draft', 'live', 'closed'];
 const VISIBILITIES = ['own', 'afterOwn', 'all'];
+const RELEASES = ['names', 'comments', 'bidcom'];
 
 const nightSchema = new mongoose.Schema(
   {
@@ -166,6 +167,10 @@ const rushSeasonSchema = new mongoose.Schema(
     contactEmail: { type: String, trim: true, lowercase: true, default: '' },
     rubric: { type: rubricSchema, default: defaultRubric },
     commentVisibility: { type: String, enum: VISIBILITIES, default: 'afterOwn' },
+    releases: {
+      type: new mongoose.Schema(Object.fromEntries(RELEASES.map((key) => [key, { type: Date, default: null }])), { _id: false }),
+      default: () => ({}),
+    },
     bidCommittee: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],
     blindFields: { type: [{ type: String, enum: BLINDABLE }], default: defaultBlindFields },
     bidcomSections: { type: [sectionSchema], default: defaultBidcomSections },
@@ -216,3 +221,4 @@ module.exports = mongoose.model('RushSeason', rushSeasonSchema);
 module.exports.TERMS = TERMS;
 module.exports.STATUSES = STATUSES;
 module.exports.VISIBILITIES = VISIBILITIES;
+module.exports.RELEASES = RELEASES;

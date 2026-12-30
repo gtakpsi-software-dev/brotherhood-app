@@ -88,7 +88,8 @@ function Result({ vote, columns, isLead, onRoom, onDismiss }) {
   const { busy, error, run } = useAction(onRoom);
   const [moved, setMoved] = useState(false);
   const target = vote.result?.outcome && vote.kind === "move" ? vote.result.outcome : null;
-  const canMove = isLead && target && vote.card && vote.card.column !== target && !moved;
+  const placed = moved || (target && vote.card?.column === target);
+  const canMove = isLead && target && vote.card && !placed;
   const label = columns?.find((c) => c.key === target)?.label || vote.choices.find((c) => c.key === target)?.label;
 
   const move = async () => {
@@ -103,7 +104,7 @@ function Result({ vote, columns, isLead, onRoom, onDismiss }) {
           <p className="font-display text-xs uppercase tracking-[0.16em] text-gold-deep">{vote.groupLabel} · {vote.code}</p>
           <p className="mt-0.5 text-lg font-semibold leading-snug text-ink">{vote.result?.text}</p>
           {prefillText(vote.result?.prefilled) && <p className="text-xs text-muted">{prefillText(vote.result.prefilled)}</p>}
-          {moved && <p className="text-xs text-success">Moved to {label} on the sorting board.</p>}
+          {placed && <p className="text-xs text-success">On the sorting board: {label}.</p>}
         </div>
         <button type="button" onClick={onDismiss} aria-label="Dismiss result" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-mist">
           <XMarkIcon className="h-5 w-5" aria-hidden />

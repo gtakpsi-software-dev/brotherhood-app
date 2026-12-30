@@ -9,8 +9,10 @@ import { errorMessage } from "@/lib/feedbackFormat";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import CommentForm from "@/components/rush/CommentForm";
 import CommentList from "@/components/rush/CommentList";
+import { Bidcom } from "@/components/rush/FloorNotes";
 import LiveGate from "@/components/rush/LiveGate";
 import RusheePhoto from "@/components/rush/RusheePhoto";
+import ScoreAverages from "@/components/rush/ScoreAverages";
 import { markCommented } from "@/components/rush/rushStore";
 import { fullName, whenIn } from "@/components/rush/rushFormat";
 import Button from "@/components/ui/Button";
@@ -19,6 +21,7 @@ import Notice from "@/components/ui/Notice";
 import Spinner from "@/components/ui/Spinner";
 
 const NOT_FOUND = 404;
+const heading = "font-display text-sm uppercase tracking-[0.18em] text-ink";
 
 function Facts({ season, rushee, attendance }) {
   const facts = [rushee.major, rushee.classYear && `${rushee.classYear} year`].filter(Boolean);
@@ -51,7 +54,7 @@ function Facts({ season, rushee, attendance }) {
 
 function CommentsSection({ live, data, onSaved }) {
   const { season, commentNight, can } = live;
-  const { rushee, comments, othersHidden, visibility } = data;
+  const { rushee, comments, othersHidden, visibility, scores, bidcom } = data;
   const mine = commentNight ? comments.find((c) => c.mine && c.nightId === commentNight.id) || null : null;
   const flagged = comments.filter((c) => c.mine && c.flag && c.id !== mine?.id);
   useEffect(() => {
@@ -76,6 +79,7 @@ function CommentsSection({ live, data, onSaved }) {
               night={nightOf(comment.nightId)}
               rusheeId={rushee.id}
               firstName={rushee.firstName}
+              lastName={rushee.lastName}
               existing={comment}
               flag={comment.flag}
               onSaved={onSaved}
@@ -90,6 +94,7 @@ function CommentsSection({ live, data, onSaved }) {
             night={commentNight}
             rusheeId={rushee.id}
             firstName={rushee.firstName}
+            lastName={rushee.lastName}
             existing={mine}
             flag={mine?.flag || null}
             onSaved={onSaved}
@@ -97,8 +102,15 @@ function CommentsSection({ live, data, onSaved }) {
         ) : (
           <Notice>Comments are closed right now. They open when a rush night starts.</Notice>
         ))}
+      {bidcom && (
+        <section className="space-y-4">
+          <h2 className={heading}>Bid committee notes</h2>
+          <Bidcom notes={data} />
+        </section>
+      )}
       <section className="space-y-3">
-        <h2 className="font-display text-sm uppercase tracking-[0.18em] text-ink">Comments</h2>
+        <h2 className={heading}>Comments</h2>
+        <ScoreAverages scores={scores} />
         {hiddenNote && <p className="text-sm text-muted">{hiddenNote}</p>}
         {comments.length ? (
           <CommentList season={season} comments={comments} />

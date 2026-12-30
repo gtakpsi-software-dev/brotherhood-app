@@ -21,6 +21,7 @@ const PRESENCE_WRITE_MS = 10 * 1000;
 const PRESENT_MS = 30 * 1000;
 const NIGHTS_MAX = 12;
 const LEAD_ONLY = 'Only a group lead can do this.';
+const leadOnly = (n) => `Only ${groupLabel(n)}'s lead can start a vote. A chair can change the lead in Rooms.`;
 
 const asId = (id) => new mongoose.Types.ObjectId(String(id));
 const me = (req) => asId(req.user.id);
@@ -159,7 +160,8 @@ const projectRoom = (shared, req) => {
     isScribe: scribes(group, req.user.id),
     canWrite: req.permissions.has('rush.bidcom.write'),
     canManage: manage,
-    canStart: Boolean(meeting) && (lead || manage),
+    canStart: Boolean(meeting) && lead,
+    canMark: Boolean(meeting) && (lead || manage),
     kinds: meeting ? kindsFor(meeting.stage) : [],
     discussed: shared.discussed,
     votes: visible
@@ -275,8 +277,9 @@ const startVote = handle('Starting the vote', async (req, res) => {
   const body = parse(quickVote, req.body);
   const season = req.season;
   const { date, meeting } = tonight(season);
-  const n = actingGroup(req, meeting, body.group);
-  const group = meeting.groups.find((g) => g.n === n);
+  const { group, lead } = viewer(req, meeting);
+  const n = body.group ?? group?.n ?? meeting.groups[0].n;
+  if (!lead || n !== group.n) throw httpError(403, leadOnly(n));
   const rushee = await Rushee.findOne({ seasonId: season._id, anonCode: body.code }).select('_id anonCode').lean();
   if (!rushee) throw httpError(404, 'Rushee not found.');
   const review = await RushBidcomReview.findOne({ seasonId: season._id, rusheeId: rushee._id }).select('discussed').lean();

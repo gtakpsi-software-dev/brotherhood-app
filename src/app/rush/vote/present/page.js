@@ -152,7 +152,7 @@ function Summary({ summary }) {
           ))}
         </div>
       ) : (
-        <p className="mt-[2.4vh] text-[clamp(0.95rem,2.6vh,2rem)] text-paper/55">No bid committee notes for this rushee yet.</p>
+        <p className="mt-[2.4vh] text-[clamp(0.95rem,2.6vh,2rem)] text-paper/55">{summary.hidden ? "Bid committee's notes haven't been released." : "No bid committee notes for this rushee yet."}</p>
       )}
     </section>
   );
@@ -198,7 +198,7 @@ function Motion({ ballot, headcount, skew, flash }) {
 function Stage({ state, skew, summary, flash }) {
   const { floor, scores, attendance, ballot, lastClosed, revealStarted, reveal, headcount } = state;
   if (floor) {
-    return <OnFloor floor={floor} scores={scores} attendance={attendance} ballot={ballot?.kind === "bid" ? ballot : null} headcount={headcount} skew={skew} summary={summary} flash={flash} />;
+    return <OnFloor floor={floor} scores={state.released?.comments ? scores : null} attendance={attendance} ballot={ballot?.kind === "bid" ? ballot : null} headcount={headcount} skew={skew} summary={summary} flash={flash} />;
   }
   if (ballot && !(reveal && ballot.kind === "inCloud")) return <Motion ballot={ballot} headcount={headcount} skew={skew} flash={flash} />;
   if (reveal) return <RevealProjector reveal={reveal} ballot={ballot} headcount={headcount} />;

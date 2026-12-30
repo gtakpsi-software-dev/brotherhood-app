@@ -98,6 +98,7 @@ router.post('/seasons/:id/close/match', withClosingSeason, close.match);
 router.post('/seasons/:id/close/purge', withClosingSeason, close.purge);
 router.put('/seasons/:id/bid-committee', seasonWith('rush.bidcom.manage'), seasons.updateBidCommittee);
 router.put('/seasons/:id/bidcom-criteria', seasonWith('rush.bidcom.manage'), seasons.updateBidcomCriteria);
+router.put('/seasons/:id/releases', seasonWith('rush.release'), seasons.updateReleases);
 router.post('/seasons/:id/nights/:nightId/release', seasonWith('rush.release'), seasons.releaseNight);
 router.post('/seasons/:id/nights/:nightId/unrelease', seasonWith('rush.release'), seasons.unreleaseNight);
 

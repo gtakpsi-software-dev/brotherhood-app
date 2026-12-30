@@ -47,7 +47,7 @@ function Slots({ season }) {
 
   return (
     <>
-      <SlotGenerator season={season} zone={zoneName(null, season.timezone)} onGenerated={generated} />
+      {slots && <SlotGenerator season={season} zone={zoneName(null, season.timezone)} count={slots.length} onGenerated={generated} />}
       <Notice tone="success">{notice}</Notice>
       <Notice tone="error">{error}</Notice>
       {slots ? <SlotList slots={slots} timezone={season.timezone} onChanged={changed} onRemoved={removed} /> : !error && <Spinner />}

@@ -6,11 +6,12 @@ import { errorMessage } from "@/lib/feedbackFormat";
 import Button from "@/components/ui/Button";
 import { Input, Label } from "@/components/ui/Field";
 import Notice from "@/components/ui/Notice";
-import { card, sectionTitle } from "./seasonText";
+import Fold from "./Fold";
+import { card } from "./seasonText";
 
 const EMPTY = { date: "", startTime: "12:00", endTime: "18:00", lengthMinutes: 30, capacity: 12, fallback: false };
 
-export default function SlotGenerator({ season, zone, onGenerated }) {
+export default function SlotGenerator({ season, zone, count, onGenerated }) {
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -37,10 +38,14 @@ export default function SlotGenerator({ season, zone, onGenerated }) {
 
   return (
     <form onSubmit={submit} className={`${card} space-y-5`}>
-      <div>
-        <h3 className={sectionTitle}>Add slots</h3>
-        <p className="mt-1 text-xs text-muted">Back-to-back slots from start to end, in {zone}. Slots are live for rushees as soon as the season is published.</p>
-      </div>
+      <Fold
+        title="Add slots"
+        summary={`${count} ${count === 1 ? "slot" : "slots"} so far. Add another day.`}
+        help={`Back-to-back slots from start to end, in ${zone}. Rushees can pick them as soon as the season is published.`}
+        action="Add a day"
+        startOpen={!count}
+        disabled={busy}
+      >
       <div className="grid gap-4 sm:grid-cols-3">
         <div>
           <Label htmlFor="gen-date">Date</Label>
@@ -74,6 +79,7 @@ export default function SlotGenerator({ season, zone, onGenerated }) {
       <div className="flex justify-end">
         <Button type="submit" disabled={busy}>{busy ? "Adding..." : "Add slots"}</Button>
       </div>
+      </Fold>
     </form>
   );
 }

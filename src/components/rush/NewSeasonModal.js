@@ -16,6 +16,7 @@ const nextTerm = () => {
 function NewSeasonForm({ seasons: all, onCreated, onClose }) {
   const seasons = all.filter((s) => !s.purgedAt);
   const [form, setForm] = useState(() => ({ ...nextTerm(), name: "", copyFrom: seasons[0]?.id || "" }));
+  const [naming, setNaming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (changes) => setForm((current) => ({ ...current, ...changes }));
@@ -54,13 +55,9 @@ function NewSeasonForm({ seasons: all, onCreated, onClose }) {
           <Input id="new-year" type="number" inputMode="numeric" value={form.year} onChange={(e) => set({ year: e.target.value })} required disabled={busy} />
         </div>
       </div>
-      <div>
-        <Label htmlFor="new-name" hint="Optional">Name</Label>
-        <Input id="new-name" value={form.name} onChange={(e) => set({ name: e.target.value })} maxLength={60} placeholder={`${form.term} ${form.year}`} disabled={busy} />
-      </div>
       {seasons.length > 0 && (
         <div>
-          <Label htmlFor="new-copy" hint="Dates are cleared">Start from</Label>
+          <Label htmlFor="new-copy" hint="Keeps settings, clears dates">Start from</Label>
           <Select id="new-copy" value={form.copyFrom} onChange={(e) => set({ copyFrom: e.target.value })} disabled={busy}>
             <option value="">Blank season</option>
             {seasons.map((s) => (
@@ -68,6 +65,14 @@ function NewSeasonForm({ seasons: all, onCreated, onClose }) {
             ))}
           </Select>
         </div>
+      )}
+      {naming ? (
+        <div>
+          <Label htmlFor="new-name">Name</Label>
+          <Input id="new-name" value={form.name} onChange={(e) => set({ name: e.target.value })} maxLength={60} placeholder={`${form.term} ${form.year}`} autoFocus disabled={busy} />
+        </div>
+      ) : (
+        <button type="button" onClick={() => setNaming(true)} className="hit min-h-10 text-sm text-ink-soft underline underline-offset-4">Give it a different name</button>
       )}
       <Notice tone="error">{error}</Notice>
       <div className="flex justify-end gap-2">

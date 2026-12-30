@@ -2,12 +2,15 @@ const { handle } = require('../../controllers/alumniEditController');
 const RushAttendance = require('../models/RushAttendance');
 const RushComment = require('../models/RushComment');
 const RushPisInterview = require('../models/RushPisInterview');
+const RushBidcomReview = require('../models/RushBidcomReview');
 const { intake } = require('../intake');
 const { liveSeason } = require('../loaders');
 const { rushPermissions, can } = require('../permissions');
 const { httpError, parse, searchQuery } = require('../schemas');
 const { presentLiveSeason, presentRushee, presentAttendance, BROTHER_FIELDS, DETAIL_FIELDS } = require('../present');
-const { commentNight, checkinNight, visibilityOf } = require('../windows');
+const { commentNight, checkinNight, rubricOf, brotherVisibility } = require('../windows');
+const { scoreSummary } = require('../ratings');
+const { stageNotes } = require('../sections');
 const { syncRoster, fieldsFor, nameFilter, registrationsFor, findRushee, withRegistrations, namesFor } = require('../roster');
 const { presentComment, openFlagsFor } = require('./commentController');
 const { streamFrom, IMAGE_TYPES } = require('./registrationController');
@@ -77,10 +80,16 @@ const listRushees = handle('Loading rushees', async (req, res) => {
 const visibleComments = async (season, rusheeId, userId) => {
   const all = await RushComment.find({ rusheeId }).sort({ createdAt: 1 }).lean();
   const mine = all.filter((c) => String(c.authorId) === String(userId));
-  const visibility = visibilityOf(season);
+  const visibility = brotherVisibility(season);
   if (visibility === 'all') return { comments: all, othersHidden: false };
   if (visibility === 'afterOwn' && mine.length) return { comments: all, othersHidden: false };
   return { comments: mine, othersHidden: true };
+};
+
+const releasedNotes = async (season, rusheeId) => {
+  if (!season.releases?.bidcom) return null;
+  const review = await RushBidcomReview.findOne({ seasonId: season._id, rusheeId }).select('sections').lean();
+  return review ? stageNotes(season, review) : [];
 };
 
 const getRushee = handle('Loading rushee', async (req, res) => {
@@ -88,10 +97,11 @@ const getRushee = handle('Loading rushee', async (req, res) => {
   const found = await findRushee(season, req.params.id, fieldsFor(req.permissions, DETAIL_FIELDS));
   if (!found) throw httpError(404, 'Rushee not found.');
   const { rushee, registration } = found;
-  const [{ comments, othersHidden }, attendance, flags] = await Promise.all([
+  const [{ comments, othersHidden }, attendance, flags, bidcom] = await Promise.all([
     visibleComments(season, rushee._id, req.user.id),
     RushAttendance.find({ rusheeId: rushee._id }).sort({ at: 1 }).lean(),
     openFlagsFor(req.user.id, { rusheeId: rushee._id }),
+    releasedNotes(season, rushee._id),
   ]);
   const names = await namesFor([...comments.map((c) => c.authorId), ...attendance.map((a) => a.checkedInBy)]);
   res.status(200).json({
@@ -103,8 +113,10 @@ const getRushee = handle('Loading rushee', async (req, res) => {
       },
       attendance: attendance.map((a) => presentAttendance(a, names)),
       comments: comments.map((c) => presentComment(c, { names, userId: req.user.id, flags })),
-      visibility: visibilityOf(season),
+      visibility: brotherVisibility(season),
       othersHidden,
+      scores: season.releases?.comments ? scoreSummary(rubricOf(season), comments) : null,
+      bidcom,
     },
   });
 });

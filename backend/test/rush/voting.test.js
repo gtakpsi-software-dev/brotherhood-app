@@ -549,7 +549,8 @@ test('the sorting board cannot move a rushee on the floor or under a vote', asyn
 test('the presenter gets the shared summary for the rushee on the floor', async () => {
   const empty = await admin.get('/vote/present');
   assert.equal(empty.status, 200, empty.body.message);
-  assert.deepEqual(empty.body.data, { floorId: null, stage: null, sections: [] });
+  assert.deepEqual(empty.body.data, { floorId: null, hidden: true, stage: null, sections: [] });
+  await admin.put(`/seasons/${season._id}/releases`, { bidcom: true });
   await RushBidcomReview.create({
     seasonId: season._id,
     rusheeId: rushees[3]._id,

@@ -23,10 +23,8 @@ const noteVersion = (seasonId, field, value) => {
   }
 };
 
-const noteBoardVersion = (seasonId, boardVersion) => noteVersion(seasonId, 'boardVersion', boardVersion);
-
 const patchLive = (seasonId, fields) => {
   if (cached?.season && String(cached.season._id) === String(seasonId)) cached = { ...cached, season: { ...cached.season, ...fields } };
 };
 
-module.exports = { liveSeason, cachedLiveSeason, forgetLive, noteVersion, noteBoardVersion, patchLive };
+module.exports = { liveSeason, cachedLiveSeason, forgetLive, noteVersion, patchLive };

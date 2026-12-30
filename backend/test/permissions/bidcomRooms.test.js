@@ -63,7 +63,7 @@ test('only chairs and admins set up the rooms; members read them; outsiders and 
   assert.equal((await rush(w.chair).delete(path)).status, 200);
 });
 
-test('quick votes and discussed marks: lead, chair and admin run them, members vote, outsiders and pledges are out', async () => {
+test('quick votes and discussed marks: only the lead starts votes, chairs and admins can end them and mark, members vote, outsiders and pledges are out', async () => {
   const w = await world();
   await rush(w.admin).put(`/bidcom/nights/${w.date}`, nightBody(w));
   const code = (await rush(w.member).get('/bidcom/rushees')).body.data.rushees[0].code;
@@ -81,12 +81,14 @@ test('quick votes and discussed marks: lead, chair and admin run them, members v
   for (const user of [w.member, w.brother, w.pledge]) assert.equal((await rush(user).post(`/bidcom/votes/${id}/end`)).status, 403);
   assert.equal((await rush(w.chair).post(`/bidcom/votes/${id}/end`)).status, 200);
 
-  assert.equal((await start(w.chair)).status, 400);
-  assert.equal((await start(w.chair, { group: 1 })).status, 201);
+  for (const user of [w.chair, w.admin]) {
+    assert.equal((await start(user)).status, 403);
+    assert.equal((await start(user, { group: 1 })).status, 403);
+  }
+  assert.equal((await start(w.lead)).status, 201);
   const second = (await rush(w.admin).get('/bidcom/room')).body.data.votes[0];
   assert.equal(second.canEnd, true);
   assert.equal((await rush(w.admin).post(`/bidcom/votes/${second.id}/end`)).status, 200);
-  assert.equal((await start(w.admin, { group: 2 })).status, 409);
 
   const mark = (user, body = {}) => rush(user).post(`/bidcom/rushees/${code}/discussed`, body);
   for (const user of [w.member, w.brother, w.pledge]) assert.equal((await mark(user)).status, 403);

@@ -2,21 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CheckCircleIcon, FlagIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
+import { AdjustmentsHorizontalIcon, CheckCircleIcon, FlagIcon, MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import { rushAPI } from "@/lib/api";
 import { errorMessage } from "@/lib/feedbackFormat";
 import ProtectedRoute from "@/components/ProtectedRoute";
 import Hero from "@/components/feedback/Hero";
 import BlindPhoto from "@/components/rush/BlindPhoto";
-import CriteriaCard from "@/components/rush/CriteriaCard";
 import QuickVoteDock from "@/components/rush/QuickVoteDock";
 import TonightBanner from "@/components/rush/TonightBanner";
 import useBidcomRoom, { discussedFor } from "@/components/rush/useBidcomRoom";
 import { timeIn } from "@/components/rush/rushFormat";
 import LiveGate from "@/components/rush/LiveGate";
-import RatingChips from "@/components/rush/RatingChips";
+import { ratingColor, ratingInk } from "@/components/rush/ratingScale";
+import { missingFor } from "@/components/rush/pisText";
 import { REVIEW_STATUS, columnLabel, displayName, facts } from "@/components/rush/bidcomText";
-import IneligibleChip from "@/components/rush/IneligibleChip";
 import usePoll from "@/components/rush/usePoll";
 import useShowNames from "@/components/rush/useShowNames";
 import Button from "@/components/ui/Button";
@@ -27,7 +26,7 @@ import Spinner from "@/components/ui/Spinner";
 
 const REFRESH_MS = 30 * 1000;
 const BIDCOM_ONLY = { title: "Bid committee only", description: "This workspace is for this season's bid committee and admins." };
-const STATUS_FILTERS = [{ key: "", label: "All" }, ...Object.entries(REVIEW_STATUS).map(([key, s]) => ({ key, label: s.label }))];
+const STATUS_FILTERS = [{ key: "", label: "Any notes" }, ...Object.entries(REVIEW_STATUS).map(([key, s]) => ({ key, label: s.label }))];
 const ORDERS = [
   { key: "g1", label: "Top down (Bid Comm 1)" },
   { key: "g2", label: "Bottom up (Bid Comm 2)" },
@@ -47,48 +46,60 @@ const matches = (row, query) => {
   return code.startsWith(q) || code === q.padStart(2, "0") || (name !== row.code.toLowerCase() && name.includes(q));
 };
 
-function Row({ season, row, nights, columns, rubric, revealed, discussed, position }) {
-  const status = REVIEW_STATUS[row.status] || REVIEW_STATUS.none;
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+const overall = (averages) => {
+  const values = Object.values(averages).filter((v) => typeof v === "number");
+  return values.length ? Math.round((values.reduce((sum, v) => sum + v, 0) / values.length) * 10) / 10 : null;
+};
+
+function Row({ season, row, stage, columns, revealed, discussed, position }) {
   const named = displayName(row) !== row.code;
-  const visibleNights = nights.filter((n) => n.visible);
+  const score = overall(row.averages);
+  const missing = missingFor({ ...row.eligible, pis: stage === "open" || row.eligible.pis });
+  const comments = Object.values(row.counts).reduce((sum, n) => sum + n, 0);
+  const detail = [plural(comments, "comment"), row.status === "inProgress" && "notes started", facts(row)].filter(Boolean).join(" · ");
   return (
     <li>
-      <Link href={`/rush/bidcom/${row.code}`} className={`flex gap-3 rounded-[24px] border p-3 transition-colors hover:border-navy/40 active:bg-mist sm:p-4 ${discussed ? "border-line/70 bg-mist/70" : "border-line bg-paper"}`}>
-        {position && <span className="w-6 shrink-0 pt-1 text-right text-xs tabular-nums text-muted">{position}</span>}
-        <BlindPhoto rushee={row} revealed={revealed} className="h-16 w-14 rounded-2xl text-base" />
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">
-              <p className="font-display text-lg leading-tight tracking-[0.08em] text-navy">
-                {row.code}
-                {named && <span className="ml-2 font-sans text-sm font-semibold tracking-normal text-ink">{displayName(row)}</span>}
-              </p>
-              {facts(row) && <p className="truncate text-xs text-muted">{facts(row)}</p>}
-            </div>
-            <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs ${status.className}`}>{status.label}</span>
-          </div>
-          {discussed && (
-            <p className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success/10 px-2.5 py-0.5 text-xs text-success">
-              <CheckCircleIcon className="h-3.5 w-3.5" aria-hidden />
-              Discussed tonight · {discussed.groupLabel} · {timeIn(season, discussed.at)}
+      <Link href={`/rush/bidcom/${row.code}`} className={`flex h-full items-center gap-3 rounded-[22px] border p-3 transition-colors hover:border-navy/40 active:bg-mist ${discussed ? "border-line/70 bg-mist/70" : "border-line bg-paper"}`}>
+        {position && <span className="w-5 shrink-0 text-right text-xs tabular-nums text-muted">{position}</span>}
+        <BlindPhoto rushee={row} revealed={revealed} className="h-14 w-12 rounded-2xl text-sm" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-display text-lg leading-tight tracking-[0.08em] text-navy">
+            {row.code}
+            {named && <span className="ml-2 font-sans text-sm font-semibold tracking-normal text-ink">{displayName(row)}</span>}
+          </p>
+          <p className="truncate text-xs text-muted">{detail}</p>
+          {(discussed || row.openFlags > 0 || missing.length > 0) && (
+            <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+              {discussed && (
+                <span className="inline-flex items-center gap-1 text-success">
+                  <CheckCircleIcon className="h-3.5 w-3.5" aria-hidden />
+                  {discussed.groupLabel}, {timeIn(season, discussed.at)}
+                </span>
+              )}
+              {row.openFlags > 0 && (
+                <span className="inline-flex items-center gap-1 text-gold-deep">
+                  <FlagIcon className="h-3.5 w-3.5" aria-hidden />
+                  {row.openFlags} flagged
+                </span>
+              )}
+              {missing.length > 0 && <span className="text-danger">Ineligible: {missing.join(", ")}</span>}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="rounded-full bg-navy px-2.5 py-0.5 text-paper">{columnLabel(columns, row.column)}</span>
-            {visibleNights.map((n) => (
-              <span key={n.id} className="rounded-full border border-line px-2.5 py-0.5 text-ink-soft">
-                {n.name} · {row.counts[n.id] || 0}
-              </span>
-            ))}
-            {row.openFlags > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-gold/50 bg-gold-soft px-2.5 py-0.5 text-gold-deep">
-                <FlagIcon className="h-3.5 w-3.5" aria-hidden />
-                {row.openFlags} open
-              </span>
-            )}
-            <IneligibleChip eligible={row.eligible} />
-          </div>
-          {Object.values(row.averages).some((v) => v !== null) && <RatingChips rubric={rubric} ratings={row.averages} />}
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          <span className="rounded-full bg-navy px-2.5 py-0.5 text-xs text-paper">{columnLabel(columns, row.column)}</span>
+          {score !== null && (
+            <span
+              title="Average rating"
+              className="flex h-6 min-w-9 items-center justify-center rounded-full px-1.5 text-xs font-semibold tabular-nums"
+              style={{ background: ratingColor(season.rubric, score), color: ratingInk(season.rubric, score) }}
+            >
+              <span className="sr-only">Average rating </span>
+              {score.toFixed(1)}
+            </span>
+          )}
         </div>
       </Link>
     </li>
@@ -104,6 +115,7 @@ function Workspace({ live }) {
   const [column, setColumn] = useState("");
   const [status, setStatus] = useState("");
   const [picked, setPicked] = useState(null);
+  const [filtering, setFiltering] = useState(false);
   const { room, apply } = useBidcomRoom();
   const order = picked || (room?.myGroup ? `g${room.myGroup}` : "code");
 
@@ -123,6 +135,7 @@ function Workspace({ live }) {
   usePoll(load, REFRESH_MS);
 
   const { data, error } = state;
+  const active = [picked, column, status].filter(Boolean).length;
   const shown = useMemo(
     () => (data?.rushees || []).filter((r) => (!column || r.column === column) && (!status || r.status === status) && matches(r, query)).sort(SORTERS[order]),
     [data, column, status, query, order]
@@ -136,15 +149,14 @@ function Workspace({ live }) {
   else if (!shown.length) body = <p className="py-12 text-center text-sm text-muted">No rushees match these filters.</p>;
   else {
     body = (
-      <ul className="grid gap-2.5 lg:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
         {shown.map((row, index) => (
           <Row
             key={row.code}
             season={season}
             row={row}
-            nights={data.nights}
+            stage={data.stage?.key}
             columns={data.columns}
-            rubric={season.rubric}
             revealed={data.revealed}
             discussed={room ? discussedFor(room, row.code) : row.discussed}
             position={order === "code" ? null : index + 1}
@@ -182,38 +194,56 @@ function Workspace({ live }) {
               className="h-11 w-full appearance-none rounded-full border border-line bg-paper pl-11 pr-4 text-base text-ink placeholder:text-muted/80 focus:border-navy focus:outline-none focus:ring-2 focus:ring-gold-bright/30 sm:text-sm"
             />
           </div>
-          <label htmlFor="bidcom-order" className="sr-only">Order</label>
-          <PillSelect id="bidcom-order" value={order} onChange={(e) => setPicked(e.target.value)}>
-            {ORDERS.map((o) => (
-              <option key={o.key} value={o.key}>{o.label}</option>
-            ))}
-          </PillSelect>
-          <label htmlFor="bidcom-column" className="sr-only">Board column</label>
-          <PillSelect id="bidcom-column" value={column} onChange={(e) => setColumn(e.target.value)}>
-            <option value="">All columns</option>
-            {(data?.columns || []).map((c) => (
-              <option key={c.key} value={c.key}>{c.label}</option>
-            ))}
-          </PillSelect>
-          <div role="tablist" aria-label={`${data?.stage?.label || "Stage"} notes`} className="no-scrollbar scroll-fade-x flex min-w-0 flex-1 gap-1.5 overflow-x-auto sm:flex-none">
-            {STATUS_FILTERS.map((f) => (
-              <button
-                key={f.key || "all"}
-                type="button"
-                role="tab"
-                aria-selected={status === f.key}
-                onClick={() => setStatus(f.key)}
-                className={`min-h-10 shrink-0 rounded-full border px-3.5 text-sm ${status === f.key ? "border-navy bg-navy text-paper" : "border-line bg-paper text-ink-soft"}`}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            aria-expanded={filtering}
+            aria-controls="bidcom-filters"
+            onClick={() => setFiltering((on) => !on)}
+            className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm ${filtering || active ? "border-navy bg-navy text-paper" : "border-line bg-paper text-ink-soft hover:border-navy/40"}`}
+          >
+            <AdjustmentsHorizontalIcon className="h-4 w-4" aria-hidden />
+            Filter{active ? ` · ${active}` : ""}
+          </button>
+          {filtering && (
+            <div id="bidcom-filters" className="flex w-full flex-wrap items-center gap-2">
+              <label htmlFor="bidcom-order" className="sr-only">Order</label>
+              <PillSelect id="bidcom-order" value={order} onChange={(e) => setPicked(e.target.value)}>
+                {ORDERS.map((o) => (
+                  <option key={o.key} value={o.key}>{o.label}</option>
+                ))}
+              </PillSelect>
+              <label htmlFor="bidcom-column" className="sr-only">Cloud</label>
+              <PillSelect id="bidcom-column" value={column} onChange={(e) => setColumn(e.target.value)}>
+                <option value="">All clouds</option>
+                {(data?.columns || []).map((c) => (
+                  <option key={c.key} value={c.key}>{c.label}</option>
+                ))}
+              </PillSelect>
+              <label htmlFor="bidcom-status" className="sr-only">Notes</label>
+              <PillSelect id="bidcom-status" value={status} onChange={(e) => setStatus(e.target.value)}>
+                {STATUS_FILTERS.map((f) => (
+                  <option key={f.key || "all"} value={f.key}>{f.label}</option>
+                ))}
+              </PillSelect>
+              {active > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPicked(null);
+                    setColumn("");
+                    setStatus("");
+                  }}
+                  className="hit min-h-10 px-2 text-sm text-ink-soft underline underline-offset-4"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
       <div className="mx-auto w-full max-w-6xl flex-1 space-y-4 px-4 py-4 sm:px-8 sm:py-6">
         <TonightBanner room={room} />
-        {data && <CriteriaCard seasonId={season.id} criteria={data.criteria} canEdit={data.canEditCriteria} />}
         <Notice tone="error">{error}</Notice>
         {body}
       </div>

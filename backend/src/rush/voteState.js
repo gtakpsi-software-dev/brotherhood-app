@@ -173,6 +173,7 @@ const buildStructure = async (season) => {
     revealStarted: Boolean(season.revealStartedAt),
     reveal,
     finalized: Boolean(season.votingFinalizedAt),
+    released: { comments: Boolean(season.releases?.comments), bidcom: Boolean(season.releases?.bidcom) },
     settings: {
       discussionMinutes: voting.discussionMinutes,
       bidThreshold: voting.bidThreshold,

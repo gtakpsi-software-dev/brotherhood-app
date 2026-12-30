@@ -7,7 +7,8 @@ import { formatWhen, isoToWall, wallToIso, zoneName } from "@/lib/zonedTime";
 import ChoiceGroup from "@/components/feedback/ChoiceGroup";
 import Button from "@/components/ui/Button";
 import { Input, Label } from "@/components/ui/Field";
-import Notice from "@/components/ui/Notice";
+import Fold from "./Fold";
+import SaveBar from "./SaveBar";
 import { card, keyFor, sectionTitle } from "./seasonText";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -74,7 +75,7 @@ function Categories({ categories, onChange, disabled }) {
           <li key={c.uid} className="space-y-3 rounded-[24px] border border-line bg-mist/50 p-4">
             <div className="flex items-end gap-3">
               <div className="min-w-0 flex-1">
-                <Label htmlFor={`cat-${c.uid}`} hint={c.saved ? `Key: ${c.key}` : "New"}>Category {index + 1}</Label>
+                <Label htmlFor={`cat-${c.uid}`} hint={c.saved ? undefined : "New"}>Category {index + 1}</Label>
                 <Input id={`cat-${c.uid}`} value={c.label} onChange={(e) => update(c.uid, { label: e.target.value })} maxLength={60} required disabled={disabled} />
               </div>
               <Button size="sm" variant="ghost" className="mb-1 text-danger hover:bg-danger/5" onClick={() => onChange(categories.filter((x) => x.uid !== c.uid))} disabled={disabled || categories.length === 1}>
@@ -124,10 +125,12 @@ function Windows({ season, windows, onChange, disabled }) {
 }
 
 export default function CommentsTab({ season, onSaved }) {
-  const [form, setForm] = useState(() => initial(season));
+  const [start] = useState(() => initial(season));
+  const [form, setForm] = useState(start);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = (changes) => setForm((current) => ({ ...current, ...changes }));
+  const dirty = JSON.stringify(toBody(season, form)) !== JSON.stringify(toBody(season, start));
   const visibilityHelp = VISIBILITY.find((v) => v.value === form.visibility)?.help;
 
   const submit = async (event) => {
@@ -143,47 +146,47 @@ export default function CommentsTab({ season, onSaved }) {
     }
   };
 
+  const custom = season.nights.filter((n) => form.windows[n.id]?.opens || form.windows[n.id]?.closes).length;
+
   return (
-    <div className="space-y-6">
-      <form onSubmit={submit} className={`${card} space-y-8`}>
-        <section className="space-y-3">
-          <h3 className={sectionTitle}>Who sees comments</h3>
-          <ChoiceGroup label="Who sees comments" options={VISIBILITY} value={form.visibility} onChange={(visibility) => set({ visibility })} />
-          <p className="text-xs text-muted">{visibilityHelp}</p>
-        </section>
-        <section className="space-y-4">
+    <form onSubmit={submit} className={`${card} space-y-8`}>
+      <section className="space-y-3">
+        <h3 className={sectionTitle}>Who sees comments</h3>
+        <ChoiceGroup label="Who sees comments" options={VISIBILITY} value={form.visibility} onChange={(visibility) => set({ visibility })} />
+        <p className="text-xs text-muted">{visibilityHelp}</p>
+      </section>
+      <Fold
+        title="Ratings"
+        summary={`${form.min} to ${form.max} on ${form.categories.map((c) => c.label || "a new category").join(", ")}`}
+        help="Every comment rates each category. Renaming keeps old ratings; removing a category hides its old ratings from new forms."
+        disabled={busy}
+      >
+        <div className="grid grid-cols-2 gap-4 sm:max-w-sm">
           <div>
-            <h3 className={sectionTitle}>Rating scale</h3>
-            <p className="mt-1 text-xs text-muted">Every comment rates each category on this scale. Renaming keeps old ratings; removing a category hides its old ratings from new forms.</p>
+            <Label htmlFor="rubric-min">Lowest</Label>
+            <Input id="rubric-min" type="number" inputMode="numeric" min={0} max={5} value={form.min} onChange={(e) => set({ min: e.target.value })} required disabled={busy} />
           </div>
-          <div className="grid grid-cols-2 gap-4 sm:max-w-sm">
-            <div>
-              <Label htmlFor="rubric-min">Lowest</Label>
-              <Input id="rubric-min" type="number" inputMode="numeric" min={0} max={5} value={form.min} onChange={(e) => set({ min: e.target.value })} required disabled={busy} />
-            </div>
-            <div>
-              <Label htmlFor="rubric-max">Highest</Label>
-              <Input id="rubric-max" type="number" inputMode="numeric" min={2} max={10} value={form.max} onChange={(e) => set({ max: e.target.value })} required disabled={busy} />
-            </div>
-          </div>
-          <label className="flex min-h-11 items-center gap-3 text-sm text-ink">
-            <input type="checkbox" checked={form.allowNotSeen} onChange={(e) => set({ allowNotSeen: e.target.checked })} disabled={busy} className="h-5 w-5 accent-navy" />
-            Allow &ldquo;Not seen&rdquo; for categories a brother didn&apos;t observe
-          </label>
-          <Categories categories={form.categories} onChange={(categories) => set({ categories })} disabled={busy} />
-        </section>
-        <section className="space-y-4">
           <div>
-            <h3 className={sectionTitle}>Comment windows</h3>
-            <p className="mt-1 text-xs text-muted">Comments count for the night whose window is open. Leave blank to use the default: from the night&apos;s start until 6 hours after it ends. Check-in opens 30 minutes before each night.</p>
+            <Label htmlFor="rubric-max">Highest</Label>
+            <Input id="rubric-max" type="number" inputMode="numeric" min={2} max={10} value={form.max} onChange={(e) => set({ max: e.target.value })} required disabled={busy} />
           </div>
-          <Windows season={season} windows={form.windows} onChange={(windows) => set({ windows })} disabled={busy} />
-        </section>
-        <Notice tone="error">{error}</Notice>
-        <div className="flex justify-end">
-          <Button type="submit" disabled={busy}>{busy ? "Saving..." : "Save comment settings"}</Button>
         </div>
-      </form>
-    </div>
+        <label className="flex min-h-11 items-center gap-3 text-sm text-ink">
+          <input type="checkbox" checked={form.allowNotSeen} onChange={(e) => set({ allowNotSeen: e.target.checked })} disabled={busy} className="h-5 w-5 accent-navy" />
+          Allow &ldquo;Not seen&rdquo; for categories a brother didn&apos;t observe
+        </label>
+        <Categories categories={form.categories} onChange={(categories) => set({ categories })} disabled={busy} />
+      </Fold>
+      <Fold
+        title="When comments are open"
+        summary={custom ? `Custom times for ${custom} ${custom === 1 ? "night" : "nights"}. The rest run from the night's start until 6 hours after it ends.` : "From each night's start until 6 hours after it ends."}
+        help="Leave a night blank to use the default: from its start until 6 hours after it ends."
+        action="Change"
+        disabled={busy}
+      >
+        <Windows season={season} windows={form.windows} onChange={(windows) => set({ windows })} disabled={busy} />
+      </Fold>
+      <SaveBar label="Save comment settings" busy={busy} dirty={dirty} error={error} />
+    </form>
   );
 }

@@ -141,21 +141,9 @@ function StagePanel({ season, data, stage, outLabel, onFill, onPublish, busy }) 
         )}
         {noNight && <Notice>Add a closed night on the admin Season tab before publishing these.</Notice>}
       </div>
-      <dl className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-        {[
-          ["Invited", info.invited],
-          ["Undecided", info.undecided],
-          ["Published", info.published],
-          ["Not published", info.pending],
-        ].map(([label, value]) => (
-          <div key={label} className={`rounded-2xl px-2 py-2.5 ${["Not published", "Undecided"].includes(label) && value ? "bg-gold-soft" : "bg-mist"}`}>
-            <dt className="text-[0.7rem] uppercase tracking-[0.1em] text-muted">{label}</dt>
-            <dd className="font-display text-xl text-navy">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="text-xs text-muted">
-        {info.publishedAt ? `Last published ${whenIn(season, info.publishedAt)}.` : "Not published yet."} Rushees see nothing until someone publishes.
+      <p className="text-sm text-ink">
+        {plural(info.pending, "change")} to publish, {info.published} already published.
+        <span className="block text-xs text-muted">{info.publishedAt ? `Last published ${whenIn(season, info.publishedAt)}.` : "Rushees see nothing until someone publishes."}</span>
       </p>
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         {data.canMark && outLabel && (
@@ -190,7 +178,7 @@ function StagePanel({ season, data, stage, outLabel, onFill, onPublish, busy }) 
         </div>
       )}
       {!data.canPublish && <p className="text-xs text-muted">{data.canMark ? "" : "Leads and scribes mark invites. "}A bid committee chair or an admin publishes.</p>}
-      {data.canCopyEmails && <CopyEmails stage={stage} />}
+      {data.canCopyEmails && info.published > 0 && <CopyEmails stage={stage} />}
     </section>
   );
 }
@@ -198,17 +186,17 @@ function StagePanel({ season, data, stage, outLabel, onFill, onPublish, busy }) 
 function Row({ row, stage, columns, revealed, canMark, onSaved }) {
   const named = displayName(row) !== row.code;
   return (
-    <li className="space-y-3 rounded-[24px] border border-line bg-paper p-3 sm:p-4">
+    <li className="space-y-2.5 rounded-[22px] border border-line bg-paper p-3">
       <div className="flex gap-3">
         <BlindPhoto rushee={row} revealed={revealed} className="h-14 w-12 rounded-2xl text-sm" />
         <div className="min-w-0 flex-1 space-y-1.5">
-          <Link href={`/rush/bidcom/${row.code}`} className="block font-display text-lg leading-tight tracking-[0.08em] text-navy">
+          <Link href={`/rush/bidcom/${row.code}`} className="hit block font-display text-lg leading-tight tracking-[0.08em] text-navy">
             {row.code}
             {named && <span className="ml-2 font-sans text-sm font-semibold tracking-normal text-ink">{displayName(row)}</span>}
           </Link>
           <div className="flex flex-wrap gap-1.5 text-xs">
             <span className="rounded-full bg-navy px-2.5 py-0.5 text-paper">{columnLabel(columns, row.column)}</span>
-            {INVITE_STAGES.filter((s) => s.key !== stage).map((s) => (
+            {INVITE_STAGES.filter((s) => s.key !== stage && row.invites[s.key].marked).map((s) => (
               <InviteChip key={s.key} stage={s.key} mark={row.invites[s.key]} short />
             ))}
           </div>
@@ -283,7 +271,7 @@ function Invites({ live }) {
   else if (!shown.length) body = <p className="py-12 text-center text-sm text-muted">No rushees match.</p>;
   else {
     body = (
-      <ul className="grid gap-2.5 lg:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-2.5 lg:grid-cols-2">
         {shown.map((row) => (
           <Row key={row.code} row={row} stage={stage} columns={data.columns} revealed={data.revealed} canMark={data.canMark} onSaved={saved} />
         ))}
@@ -293,7 +281,7 @@ function Invites({ live }) {
 
   return (
     <>
-      <Hero eyebrow={`Bid committee · ${season.name}`} title="Invites" description="Mark who gets a PIS invite and a closed night invite. Nothing reaches rushees until it's published." width="max-w-6xl">
+      <Hero eyebrow={`Bid committee · ${season.name}`} title="Invites" description="Mark who gets each invite, then publish." width="max-w-6xl">
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <Button href="/rush/bidcom" size="sm" variant="light">Rushees</Button>
           {canReveal && (

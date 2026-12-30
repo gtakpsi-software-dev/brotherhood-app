@@ -156,7 +156,12 @@ function BallotControls({ ballot, headcount, skew, busy, act }) {
   );
 }
 
-export default function RunFloor({ state, skew, busy, next, act, nameOf }) {
+const lastMotion = (count) =>
+  count
+    ? `${count === 1 ? "1 rushee is" : `${count} rushees are`} left in the In cloud. They get the last motion, on the reveal page.`
+    : "Nobody is left in the In cloud, so there's no last motion.";
+
+export default function RunFloor({ state, skew, busy, next, act, nameOf, inCloudCount }) {
   const { floor, scores, attendance, ballot, lastClosed, settings, headcount, undo } = state;
   const rules = `Bids pass at ${thresholdText(settings.bidThreshold)} · ${settings.discussionMinutes} min discussion timer`;
 
@@ -207,7 +212,7 @@ export default function RunFloor({ state, skew, busy, next, act, nameOf }) {
             Next: {next.firstName} {next.lastName}
           </Button>
         ) : (
-          <p className="text-base text-muted">Everyone in the queue has had a turn. Start the reveal when you&apos;re ready.</p>
+          <p className="text-base text-muted">Everyone in the queue has had a turn. {lastMotion(inCloudCount)}</p>
         )}
         <p className="text-sm text-muted">Or tap any rushee in the queue to put them on the floor.</p>
       </>

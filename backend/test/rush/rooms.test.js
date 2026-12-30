@@ -185,9 +185,41 @@ test('a blind vote: one tap each, result when everyone present has voted, voter 
   assert.deepEqual(review.quickResults.map((r) => [r.text, r.stage, r.date, r.group]), [['Move to Out: 2–1', 'open', date, 1]]);
   assert.equal((await Rushee.findOne({ anonCode: codes[0] }).lean()).sort.column, 'MID_CLOUD');
 
+  const before = await roomOf('member2');
   const moved = await client('lead1').patch(`/sorting/${codes[0]}`, { column: closed.result.outcome, version: closed.card.version });
   assert.equal(moved.status, 200, moved.body.message);
+  const polled = (await client('member2').get(`/bidcom/room?since=${before.version}`)).body.data;
+  assert.equal(polled.unchanged, undefined);
+  assert.deepEqual(polled.votes[0].card, { column: 'OUT_CLOUD', version: 1 });
   assert.equal((await client('lead1').patch(`/sorting/${codes[0]}`, { column: 'IN_CLOUD', version: closed.card.version })).status, 409);
+});
+
+test('only the lead of that room starts its votes: not members, the other lead, a chair or an admin', async () => {
+  await setup();
+  const body = { code: codes[0], kind: 'move' };
+  for (const [who, extra] of [[admin, {}], [admin, { group: 1 }], [admin, { group: 2 }], [client('member1'), {}], [client('standby'), {}], [client('lead2'), { group: 1 }]]) {
+    const res = await who.post('/bidcom/votes', { ...body, ...extra });
+    assert.equal(res.status, 403, JSON.stringify(extra));
+    assert.match(res.body.message, /^Only Bid Comm [12]'s lead can start a vote/);
+  }
+  const seen = (await admin.get('/bidcom/room')).body.data;
+  assert.deepEqual([seen.canStart, seen.canMark, seen.canManage], [false, true, true]);
+  const lead = await roomOf('lead1');
+  assert.deepEqual([lead.canStart, lead.canMark], [true, true]);
+  assert.deepEqual([(await roomOf('member1')).canStart, (await roomOf('member1')).canMark], [false, false]);
+
+  const started = await client('lead1').post('/bidcom/votes', { ...body, group: 1 });
+  assert.equal(started.status, 201, started.body.message);
+  assert.equal((await admin.post(`/bidcom/votes/${started.body.data.votes[0].id}/end`)).status, 200);
+  assert.equal((await admin.post(`/bidcom/rushees/${codes[0]}/discussed`, { group: 1 })).status, 200);
+
+  const chair = await makeUser('admin');
+  const seat = (leadId) => admin.put(`/bidcom/nights/${date}`, { stage: 'open', groups: [{ leadId, memberIds: [chair.id, people.lead1.id] }] });
+  assert.equal((await seat(people.lead1.id)).status, 200);
+  assert.equal((await as(app, chair).post('/bidcom/votes', { ...body, code: codes[1] })).status, 403);
+  assert.equal((await seat(chair.id)).status, 200);
+  assert.equal((await as(app, chair).post('/bidcom/votes', { ...body, code: codes[1] })).status, 201);
+  assert.equal((await client('lead1').post('/bidcom/votes', { ...body, code: codes[2] })).status, 403);
 });
 
 test('leads end their own votes early; a vote with no presence counts the whole group', async () => {

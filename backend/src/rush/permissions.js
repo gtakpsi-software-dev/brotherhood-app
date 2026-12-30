@@ -6,7 +6,7 @@ const RUSH_PERMISSIONS = [
   { key: 'rush.checkin', label: 'Check rushees in at the door.', default: 'brother' },
   { key: 'rush.manage', label: 'Season settings, nights, the rushee form, publishing and closing.' },
   { key: 'rush.pis.manage', label: 'PIS slots, questions and interviewer assignments.' },
-  { key: 'rush.release', label: 'Release or unrelease a night\'s comments to bid committee.' },
+  { key: 'rush.release', label: 'Release a night\'s comments to bid committee, and open names, comments and bid comm notes to every brother before the bid vote.' },
   { key: 'rush.bidcom.manage', label: 'Choose the season\'s bid committee, set up meeting rooms and run room votes.' },
   { key: 'rush.bidcom', label: 'The bid committee workspace: comments, flags, summaries and room votes.', season: true },
   { key: 'rush.bidcom.write', label: 'Write bid committee notes and mark invites: leads, scribes and chairs.', season: true },
