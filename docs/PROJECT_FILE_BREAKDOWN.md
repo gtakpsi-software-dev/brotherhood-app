@@ -14,7 +14,6 @@ Overview of all source files in the resume app (excluding `node_modules` and `.n
 | `.gitignore` | Ignore rules (node_modules, .env, .next, etc.) |
 | `jsconfig.json` | JS path aliases (e.g. `@/` → `src/`) |
 | `tailwind.config.js` | Tailwind CSS config |
-| `README.md` | Project readme |
 
 ---
 
@@ -77,7 +76,6 @@ Overview of all source files in the resume app (excluding `node_modules` and `.n
 |------|--------|
 | `package.json` | Backend deps (express, mongoose, bcrypt, jwt, multer, pdf-parse, etc.) and scripts: `start`, `dev`, `backfill:contacts`, `embeddings:generate`, `alumni:import` |
 | `.env` | Backend env: `MONGODB_URI`, `JWT_SECRET`, etc. (not committed) |
-| `README.md` | Backend setup/run instructions |
 | `src/server.js` | Express app: CORS, JSON, routes at `/api`, health check, error handler; calls `connectDB()` then listens |
 | `src/config/database.js` | **Mongoose connect** – `connectDB()` uses `MONGODB_URI`, calls `mongoose.connect()` |
 
