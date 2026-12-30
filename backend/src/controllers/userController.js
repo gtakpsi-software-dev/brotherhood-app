@@ -7,6 +7,7 @@ const { cleanGraduation, presentGraduation } = require('../utils/graduation');
 const { cleanStanding } = require('../utils/standing');
 const { cleanPledgeClass, currentPledgeClass, pledgeClassLabel, samePledgeClass } = require('../utils/pledgeClass');
 const { ACTIVE_OWNER, NO_OWNER, ownerProblem } = require('../utils/owners');
+const { forgetSession } = require('../middleware/auth');
 
 const MAX_BULK = 500;
 const DUPLICATE_KEY = 11000;
@@ -283,6 +284,7 @@ const updateUsers = async (req, res) => {
         ...(set.isActive === false && { $inc: { tokenVersion: 1 } }),
       }
     );
+    ids.forEach(forgetSession);
 
     if (grad.value) {
       await Resume.updateMany({ owner: { $in: ids }, isActive: true }, { $set: { graduationYear: String(grad.value.year) } });

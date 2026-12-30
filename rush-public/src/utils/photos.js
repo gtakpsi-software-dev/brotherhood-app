@@ -1,7 +1,11 @@
 const mongoose = require('mongoose');
+const sharp = require('sharp');
 
 const BUCKET_NAME = 'rushphotos';
 const MAX_PHOTO_BYTES = 400 * 1024;
+const MAX_PIXELS = 16 * 1000 * 1000;
+const MAX_SIDE = 1000;
+const PHOTO_TYPE = 'image/jpeg';
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 const SIGNATURES = [
@@ -11,6 +15,14 @@ const SIGNATURES = [
 ];
 
 const imageType = (buffer) => SIGNATURES.find(({ test }) => test(buffer))?.type || null;
+
+const cleanPhoto = (buffer) =>
+  sharp(buffer, { autoOrient: true, limitInputPixels: MAX_PIXELS })
+    .resize(MAX_SIDE, MAX_SIDE, { fit: 'inside', withoutEnlargement: true })
+    .flatten({ background: '#ffffff' })
+    .jpeg({ quality: 85 })
+    .toBuffer()
+    .catch(() => null);
 
 const getBucket = () => new mongoose.mongo.GridFSBucket(mongoose.connection.db, { bucketName: BUCKET_NAME });
 
@@ -51,4 +63,4 @@ const streamPhoto = (fileId, res) =>
     stream.pipe(res);
   });
 
-module.exports = { BUCKET_NAME, MAX_PHOTO_BYTES, imageType, uploadPhoto, deletePhoto, streamPhoto };
+module.exports = { BUCKET_NAME, MAX_PHOTO_BYTES, PHOTO_TYPE, imageType, cleanPhoto, uploadPhoto, deletePhoto, streamPhoto };

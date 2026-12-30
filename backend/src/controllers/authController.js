@@ -6,6 +6,7 @@ const { EMAIL } = require('../utils/roster');
 const { canSend, sendCode } = require('../utils/mailer');
 const { photoUrl } = require('../utils/photoUrl');
 const { effectivePermissions } = require('../permissions/resolver');
+const { forgetSession } = require('../middleware/auth');
 
 const BCRYPT_COST = 12;
 const DUMMY_HASH = bcrypt.hashSync('timing-equalizer', BCRYPT_COST);
@@ -202,6 +203,7 @@ const finishReset = async (req, res) => {
       { new: true }
     );
     if (!user) return res.status(400).json({ error: true, message: BAD_CODE });
+    forgetSession(user._id);
 
     res.status(200).json({ error: false, message: 'Password updated.', data: await session(user) });
   } catch (error) {
@@ -244,6 +246,7 @@ const login = async (req, res) => {
 const logout = async (req, res) => {
   try {
     await User.updateOne({ _id: req.user.id }, { $inc: { tokenVersion: 1 } });
+    forgetSession(req.user.id);
     res.status(200).json({ error: false, message: 'Signed out.' });
   } catch (error) {
     console.error('Logout error:', error);
